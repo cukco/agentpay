@@ -4,6 +4,8 @@
 > Tài liệu đi kèm: `AgentPay_VerificationSpec.md` (định dạng Spec, chữ ký, mã lỗi), `AgentPay_ThietKe.md` (điểm uy tín khởi đầu, nguyên tắc kiểm định), `reports/Xác minh kỹ thuật AgentPay.md` (nguồn của các số liệu kỹ thuật), `AgentPay_TomTat.docx` (ý tưởng ban đầu).
 > Ký hiệu: **[cần xác minh]** = giả định chưa kiểm tra · **D#** = quyết định đã chốt (§12) · **Q#** = câu hỏi kỹ thuật (§13) · **V#**, **S#** = lỗ hổng (§11).
 >
+> **Cập nhật 2026-11-17 (v0.3.1):** đưa cách xử lý mọi lỗ hổng cần cho MVP vào thiết kế thành cơ chế cụ thể (§5, §6, §7) và kèm danh sách test (§11.0). Sửa thêm 4 lỗ của chính thiết kế: mạo danh `agentId` ở contract (V15), không đủ tiền trừ `sessionFee` (S11), bên bán đóng phiên sớm bằng checkpoint (S10), phiên kẹt ở CHALLENGED (S12). Quyết định mới D30–D35.
+>
 > **Thay đổi so với v0.2:** bỏ Policy Wallet (gói Secure) khỏi dự án, chỉ còn một đường mở phiên cho ví EOA; thêm mục "Cài đặt an toàn cho EOA" (§3.4); sắp xếp lại toàn bộ tài liệu, gộp thiết kế phiên (§14 cũ) vào phần chính; thống nhất tên `registerBuyer` và `maxPerSession`. Công nghệ và logic không đổi.
 
 ## Mục lục
@@ -170,7 +172,7 @@ Domain có `chainId` và `verifyingContract`. Định dạng chi tiết và các
 Voucher(                    // khóa EOA của người mua ký, gửi kèm mỗi request
   uint256 sessionId,
   uint32  seq,              // tăng đúng 1, bắt đầu từ 1
-  uint128 cumulativeAmount, // = seq × pricePerRequest, ≤ cap
+  uint128 cumulativeAmount, // = seq × pricePerRequest, ≤ cap − sessionFee
   bytes32 requestHash       // keccak256(method, url, body) của request seq
 )
 
@@ -180,7 +182,17 @@ Delivery(                   // bên bán ký khi giao dữ liệu
 
 Receipt(                    // Verifier ký sau mỗi request, gửi cho cả hai bên (off-chain)
   uint256 sessionId, uint32 seq, bytes32 requestHash, bytes32 bodyHash,
-  uint8 outcome, uint16 reasonCode, uint128 amount
+  uint8 outcome, uint16 reasonCode, uint128 amount,
+  uint64  receivedAt,       // lúc Verifier nhận body (đo hạn giao, kiểm freshness)
+  bytes32 evidenceHash      // keccak256(abi.encode(feed, roundId, answer, updatedAt)) của oracle đã dùng; 0 nếu không dùng oracle
+)                           // receivedAt + evidenceHash cho phép kiểm định lại đúng như lúc đầu khi khiếu nại (V-TIME)
+
+ScoreAttestation(           // Scorer ký; domain riêng {name "AgentPay Scorer", version "0.2", chainId, verifyingContract = Escrow}
+  uint256 agentId,
+  address wallet,           // ví nhận tiền của agentId (đã đối chiếu với file đăng ký ERC-8004)
+  uint16  score,            // 0–100
+  uint16  flags,            // bit 0 = chỉ có điểm tham khảo; bit 1 = bị gắn cờ OFAC/lừa đảo
+  uint64  validUntil        // ≤ 1 giờ kể từ lúc ký
 )
 
 SessionVerdict(             // Verifier ký khi đóng phiên (và bản tạm mỗi 20 request)
@@ -202,8 +214,10 @@ nonce = keccak256(abi.encode(seller, sellerAgentId, verifier, specHash, cap,
 
 ### 4.3 Bất biến
 
-- Bên bán không bao giờ nhận quá số người mua đã ký trong Voucher, kể cả khi Verifier gian lận: `passedAmount ≤ cumulativeAmount ≤ cap`.
+- Bên bán không bao giờ nhận quá số người mua đã ký trong Voucher, kể cả khi Verifier gian lận: `passedAmount ≤ cumulativeAmount ≤ cap − sessionFee`.
+- Phần trừ `sessionFee` luôn đủ: tiền dùng được trong phiên là `cap − sessionFee`, nên kể cả khi mọi request PASS, phần hoàn của người mua vẫn ≥ 0 (§5.1.5).
 - Tổng tiền ra = `cap` (bên bán + người mua + phí). Không có tiền kẹt lại.
+- `sellerAgentId` luôn được ràng buộc với ví `seller` lúc mở phiên (§5.1.2), nên feedback uy tín không bao giờ ghi nhầm sang agent khác.
 - Uy tín chỉ đổi khi có SessionVerdict ký số (hoặc bằng chứng equivocation).
 - Verifier được chốt theo từng phiên lúc mở. Admin đổi Verifier mặc định không ảnh hưởng phiên cũ.
 
@@ -227,16 +241,19 @@ Người mua ký Voucher **trước** khi nhận dữ liệu (bên bán yên tâ
 
 | Hàm | Ai gọi | Làm gì |
 |---|---|---|
-| `openWithAuthorization(params, salt, auth, scoreAtt)` | Facilitator | Tính lại `nonce` (§4.2); `params.verifier` phải ACTIVE (không thì revert `UnknownVerifier`); kiểm trần tiền đang chờ của Verifier; kiểm luật người mua với `cap` (§5.1.2); `USDC.receiveWithAuthorization(cap)`; tạo phiên OPEN |
-| `closeSession(sessionId, voucher, buyerSig, verdict, verifierSig)` | Bất kỳ ai (thường là Verifier) | Kiểm chữ ký người mua và Verifier; Verifier của phiên chưa bị thu hồi; `verdict.lastSeq == voucher.seq`; `passedAmount ≤ cumulativeAmount ≤ cap`; `now ≤ expiry + VERDICT_GRACE` (không thì revert `VerdictTooLate`). `challengeWindow = 0` thì chốt luôn, không thì sang CLOSING |
-| `closeEmpty(sessionId, verdict, verifierSig)` | Bất kỳ ai | Phiên không có request nào → hoàn toàn bộ, không đổi uy tín |
-| `challenge(sessionId, reasonCode)` + cọc | Người mua hoặc bên bán | Trong khoảng chờ → CHALLENGED |
-| `resolveChallenge(sessionId, passedAmount)` | Arbiter (MVP: nhóm, D4) | Phân xử, xử lý tiền cọc |
-| `proveEquivocation(sessionId, seq, delivA, sigA, delivB, sigB)` | Bất kỳ ai | Hai Delivery hợp lệ của bên bán cho cùng `(sessionId, seq)` nhưng khác `bodyHash` → hoàn người mua toàn bộ, feedback −100 (V3) |
-| `finalize(sessionId)` | Bất kỳ ai (thường là Keeper) | Hết khoảng chờ → chuyển thẳng `passedAmount − 0,5%` cho bên bán và `cap − passedAmount − sessionFee` cho người mua (lỗi chuyển thì ghi `withdrawable`); ghi **một** feedback ERC-8004 → SETTLED |
-| `refund(sessionId)` | Bất kỳ ai | Quá `expiry + VERDICT_GRACE` mà chưa đóng → hoàn 100% `cap`, không thu phí, **không đổi uy tín** |
-| `withdraw()` | Người nhận | Chỉ dùng khi chuyển thẳng bị lỗi (ví dụ ví bị blacklist, V19) |
+| `openWithAuthorization(params, salt, auth, scoreAtt)` | Facilitator | Theo thứ tự: (1) hệ thống không `pause`; (2) tính lại `nonce` (§4.2), khớp `auth.nonce`; (3) `auth.validBefore ≤ now + MAX_AUTH_TTL` (10 phút, V9); (4) `params.verifier` ACTIVE (không thì revert `UnknownVerifier`) và `inFlight + cap ≤ maxInFlight`; (5) `cap` trong [$0,50; $20] và `cap > sessionFee`; `expiry ≤ now + 24 giờ`; (6) **ràng buộc bên bán** bằng `scoreAtt` (§5.1.2, luôn bắt buộc); (7) luật người mua với `cap`; (8) `USDC.receiveWithAuthorization(cap)`; (9) chốt `sessionFee`, `feeBps` hiện hành vào phiên; tạo phiên OPEN, `inFlight += cap` |
+| `closeSession(sessionId, voucher, buyerSig, verdict, verifierSig)` | Verifier của phiên; bên bán chỉ khi `now ≥ expiry` | Kiểm chữ ký người mua và Verifier; Verifier chưa bị thu hồi; `verdict.specHash == session.specHash`; `verdict.lastSeq == voucher.seq`; `passedAmount ≤ cumulativeAmount ≤ cap − sessionFee`; `now ≤ expiry + VERDICT_GRACE` (không thì revert `VerdictTooLate`). Người gọi không phải Verifier mà `now < expiry` → revert `TooEarly` (S10). `challengeWindow = 0` thì chốt luôn, không thì sang CLOSING |
+| `closeEmpty(sessionId, verdict, verifierSig)` | Bất kỳ ai | Verdict ký với `lastSeq = 0` → hoàn toàn bộ, không thu phí, không đổi uy tín. Dùng khi người mua bỏ đi trước request đầu tiên (V9) |
+| `challenge(sessionId, reasonCode, bondAuth)` | Chỉ người mua hoặc bên bán của phiên | Trong khoảng chờ; cọc trả bằng EIP-3009 `receiveWithAuthorization` (`bondAuth.from` phải là người mua hoặc bên bán), mức cọc ở §9.5 → CHALLENGED, `resolveDeadline = now + RESOLVE_TIMEOUT` (24 giờ) |
+| `resolveChallenge(sessionId, passedAmount)` | Arbiter (MVP: nhóm, D4) | Trước `resolveDeadline`. `passedAmount` mới ≤ `cumulativeAmount`. Xử lý cọc (§6.8) → SETTLED, chia tiền như `finalize` |
+| `expireChallenge(sessionId)` | Bất kỳ ai | Quá `resolveDeadline` mà Arbiter chưa xử lý → hoàn người mua toàn bộ `cap`, trả lại cọc cho người khiếu nại, không thu phí, không đổi uy tín (Q12) → REFUNDED |
+| `proveEquivocation(sessionId, seq, delivA, sigA, delivB, sigB)` | Bất kỳ ai | Phiên OPEN hoặc CLOSING. Hai Delivery hợp lệ của bên bán cho cùng `(sessionId, seq)` nhưng khác `bodyHash` → hoàn người mua toàn bộ, không thu phí, feedback −100 (V3) → REFUNDED |
+| `finalize(sessionId)` | Bất kỳ ai (thường là Keeper) | Hết khoảng chờ → chuyển thẳng `passedAmount − sellerFee` cho bên bán và `cap − passedAmount − sessionFee` cho người mua (push; lỗi chuyển thì ghi `withdrawable`, V19); ghi **một** feedback ERC-8004 → SETTLED |
+| `refund(sessionId)` | Bất kỳ ai | Quá `expiry + VERDICT_GRACE` mà chưa đóng → hoàn 100% `cap`, không thu phí, **không đổi uy tín** → REFUNDED |
+| `withdraw(to)` | Người có `withdrawable` | Rút về địa chỉ `to` bất kỳ do chính người nhận chọn, để ví bị Circle blacklist vẫn lấy được tiền về ví khác (V19) |
 | `topUp(sessionId, auth)` | Facilitator | Nạp thêm vào `cap`. **Sau MVP** |
+
+Mọi đường kết thúc phiên (SETTLED, REFUNDED) đều trừ `inFlightByVerifier[verifier] -= cap`. Mọi hàm chuyển tiền dùng `nonReentrant` (bản transient) và theo thứ tự kiểm tra → ghi trạng thái → chuyển tiền (V-RE).
 
 #### 5.1.2 Luật người mua (hạn mức cho EOA)
 
@@ -253,7 +270,16 @@ Người mua ký Voucher **trước** khi nhận dữ liệu (bên bán yên tâ
 - Script cài đặt (không phải agent) dùng khóa EOA gọi `registerBuyer(admin, policy)` **một lần**. `admin` là ví riêng của chủ agent.
 - Sau đó **chỉ `admin`** sửa được luật, đổi được `admin`, bấm dừng. Admin có thể ký EIP-712 cho dashboard gửi lên, nên không cần có AVAX.
 - **Siết thì có hiệu lực ngay; nới thì chờ 24 giờ** (timelock). Nếu khóa admin bị lộ, chủ agent vẫn còn thời gian phát hiện.
-- EOA chưa đăng ký thì dùng luật mặc định của contract: chỉ giới hạn `cap` ≤ $20.
+- EOA chưa đăng ký thì dùng luật mặc định của contract: chỉ giới hạn `cap` ≤ $20. Luật mua mặc định chi tiết hơn (`AgentPay_ThietKe.md` A3) là luật **mềm** của Buyer SDK. Vì vậy hướng dẫn cài đặt bắt buộc bước `registerBuyer` (§6.2): không đăng ký thì không có lớp chặn cứng trước prompt injection.
+
+**Ràng buộc bên bán (luôn bắt buộc, kể cả khi `minScore = 0`).** Nếu không kiểm, ai cũng mở được phiên trả tiền cho ví của mình nhưng khai `sellerAgentId` của một agent khác. Khi đó feedback sẽ ghi vào agent bị mạo danh: hạ điểm đối thủ bằng cách cố tình FAIL, hoặc thổi điểm cho agent mình (V15). Escrow kiểm `scoreAtt`:
+- chữ ký đúng `scorerSigner` (địa chỉ do admin đặt), domain đúng chain và Escrow;
+- `att.agentId == params.sellerAgentId` và `att.wallet == params.seller`;
+- `now ≤ att.validUntil ≤ now + MAX_ATTEST_TTL` (1 giờ, V-SC);
+- `flags` bit 1 (bị gắn cờ) = 0;
+- `minScore > 0` thì thêm `att.score ≥ minScore` (không thì revert `BadScore`).
+
+Scorer chỉ ký `wallet` khi `wallet` trùng ví nhận tiền khai trong file đăng ký ERC-8004 của `agentId`. Nếu Identity Registry v2.0.0 có hàm đọc ví của agent, Escrow đọc thẳng on-chain thay cho bước này (Q-ID).
 
 **Hạn mức theo ngày dùng "token bucket":** hạn mức hồi lại đều theo thời gian (`dailyCap / 24 giờ`). Chỉ cần 2 biến lưu trữ, không bị lỗi ranh giới ngày (V18).
 
@@ -277,6 +303,7 @@ mapping(address => mapping(uint256 => bool)) public sellerAllowed; // buyer => a
 function _checkAndConsume(address buyer, uint128 amount, uint256 sellerAgentId,
                           ScoreAttestation calldata att) internal {
     BuyerPolicy memory p = buyerPolicy[buyer];
+    // _bindSeller(att, seller, sellerAgentId) đã chạy trước hàm này (luôn bắt buộc)
     if (p.admin == address(0)) {                 // chưa đăng ký → luật mặc định
         if (amount > DEFAULT_MAX_PER_SESSION) revert OverPerSession();
         return;
@@ -284,7 +311,7 @@ function _checkAndConsume(address buyer, uint128 amount, uint256 sellerAgentId,
     if (p.paused) revert BuyerPaused();
     if (amount > p.maxPerSession) revert OverPerSession();
     if (p.sellerAllowlistOn && !sellerAllowed[buyer][sellerAgentId]) revert SellerNotAllowed();
-    if (p.minScore > 0) _verifyScore(att, sellerAgentId, p.minScore); // chữ ký Scorer, còn hạn, đúng agentId; revert BadScore
+    if (p.minScore > 0 && att.score < p.minScore) revert BadScore();
 
     Bucket storage b = bucket[buyer];
     uint256 refill = uint256(p.dailyCap) * (block.timestamp - b.lastUpdate) / 1 days;
@@ -296,7 +323,9 @@ function _checkAndConsume(address buyer, uint128 amount, uint256 sellerAgentId,
 }
 ```
 
-**Hàm quản lý:** `registerBuyer` (gọi một lần, `msg.sender` = EOA), `tighten(policy)` (admin, có hiệu lực ngay, kẹp `available` xuống), `proposeLoosen(policy)` + `applyLoosen()` (sau 24 giờ), `pause()` / `unpause()`, `setSellerAllowed`, `setAdmin`. Hàm nào cũng có bản `...BySig` (EIP-712).
+**Hàm quản lý:** `registerBuyer` (gọi một lần, `msg.sender` = EOA), `tighten(policy)` (admin, có hiệu lực ngay, kẹp `available` xuống), `proposeLoosen(policy)` + `applyLoosen()` (sau 24 giờ; `cancelLoosen()` hủy được), `pause()` (có hiệu lực ngay) / `unpause()` (tính là nới, chờ 24 giờ), `setSellerAllowed` (thêm bên bán = nới, chờ 24 giờ; bớt = siết, ngay), `setAdmin` (chờ 24 giờ). Hàm nào cũng có bản `...BySig` (EIP-712, có `nonce` và `deadline` để không dùng lại được).
+
+Phân loại "siết / nới" phải đúng cho **từng trường**, không thì kẻ có khóa admin né được timelock (V-ADM). Mọi thay đổi phát sự kiện `PolicyTightened`, `LoosenProposed`, `LoosenApplied`, `BuyerPaused` để dashboard cảnh báo ngay.
 
 **Quy tắc nhỏ:**
 - Phần tiền hoàn của phiên **không** được cộng lại vào hạn mức ngày (D16). Hạn mức bị trừ đủ `cap` lúc mở phiên.
@@ -317,9 +346,30 @@ function _checkAndConsume(address buyer, uint128 amount, uint256 sellerAgentId,
 
 - `cap` mỗi phiên: **$0,50 – $20** (D6). `expiry`: mặc định 1 giờ, tối đa 24 giờ (D7).
 - `maxInFlightPerVerifier` = $1.000 trên testnet (D12): giới hạn thiệt hại nếu khóa Verifier bị lộ.
-- Phí: `sessionFee` $0,03–0,05 người mua trả + 0,5% `passedAmount` bên bán trả (D13–D14). Phiên `refund` thì hoàn 100%, không thu phí.
+- Phí: xem §5.1.5.
 - Biên dịch với `evm_version = "cancun"`: C-Chain có EIP-1153, PUSH0, MCOPY, **không** có EIP-7702 (Q3). Dùng `ReentrancyGuardTransient`.
-- Sự kiện: `SessionOpened`, `SessionClosed`, `Challenged`, `EquivocationProven`, `Resolved`, `Settled`, `Refunded`, `VerifierAdded`, `VerifierRevoked`, `BuyerSpend`.
+- Sự kiện: `SessionOpened`, `SessionClosed`, `Challenged`, `ChallengeExpired`, `EquivocationProven`, `Resolved`, `Settled`, `Refunded`, `VerifierAdded`, `VerifierRevoked`, `BuyerSpend`, `PolicyTightened`, `LoosenProposed`, `LoosenApplied`, `BuyerPaused`, `FeeChanged`.
+
+**Hằng số của contract** (D30–D33):
+
+| Hằng số | Giá trị | Chống |
+|---|---|---|
+| `MAX_AUTH_TTL` | 10 phút | Chữ ký mở phiên sống lâu, facilitator gửi muộn (V9) |
+| `MAX_ATTEST_TTL` | 1 giờ | Score attestation cũ hoặc do khóa Scorer bị lộ ký từ trước (V-SC) |
+| `RESOLVE_TIMEOUT` | 24 giờ | Phiên kẹt ở CHALLENGED nếu Arbiter không xử lý (Q12) |
+| `VERDICT_GRACE` | 10 phút | Tranh chấp `refund` / `closeSession` (§7) |
+| `LOOSEN_DELAY` | 24 giờ | Lộ khóa admin của người mua (V-ADM) |
+| `MAX_SESSION_FEE` | $0,10 | Admin tăng phí bất ngờ (V26) |
+| `MAX_FEE_BPS` | 100 (1%) | Như trên |
+
+#### 5.1.5 Phí và làm tròn
+
+- `sessionFee` (D13) và `feeBps` (D14, 50 = 0,5%) là biến admin đổi được, nhưng **không vượt** `MAX_SESSION_FEE` / `MAX_FEE_BPS`, và được **chốt vào phiên lúc mở**. Đổi phí chỉ áp cho phiên mở sau đó (V26). Buyer SDK đọc `sessionFee()` từ contract trước khi ký và từ chối nếu khác số đã hiển thị.
+- **Tiền dùng được trong phiên = `cap − sessionFee`.** Voucher chỉ hợp lệ khi `cumulativeAmount ≤ cap − sessionFee`. Nếu không có ràng buộc này, phiên dùng hết `cap` sẽ không còn gì để trừ phí (S11).
+- `sellerFee = passedAmount × feeBps / 10000`, làm tròn **xuống** (lợi cho bên bán, chênh tối đa 1 đơn vị nhỏ nhất của USDC).
+- Khi chốt: bên bán nhận `passedAmount − sellerFee`; người mua nhận `cap − passedAmount − sessionFee`; AgentPay nhận `sessionFee + sellerFee`. Tổng đúng bằng `cap` (test bất biến này với số rất nhỏ, V-RE).
+- `refund`, `closeEmpty`, `expireChallenge`, `proveEquivocation`: hoàn 100% `cap`, không thu phí.
+- Phí tích lũy trong `feesAccrued`, admin rút về ví quỹ. Không dùng chung với `withdrawable` của người dùng.
 
 ### 5.2 Facilitator (off-chain, sửa `packages/x402-bridge` của PayCrow)
 
@@ -334,15 +384,25 @@ function _checkAndConsume(address buyer, uint128 amount, uint256 sellerAgentId,
 ### 5.3 Verifier (off-chain)
 
 - **Relay** (D18): `POST /v1/sessions/{sessionId}/requests` nhận request + Voucher của người mua, chuyển cho bên bán, nhận body + Delivery, kiểm định, trả về body + Receipt cho người mua và Receipt cho bên bán. Vì đứng giữa nên Verifier luôn có Voucher mới nhất và thấy mọi bản Delivery.
-- **Mỗi request:** kiểm Voucher (đúng người mua, `seq`, cộng dồn ≤ `cap`), kiểm chữ ký Delivery, kiểm `deliveryDeadlineSec` (tính từ lúc nhận Voucher, D17), chạy các kiểm tra trong Spec, ký Receipt.
+- **Mỗi request:** kiểm Voucher (đúng người mua, `seq`, cộng dồn ≤ `cap − sessionFee`), kiểm chữ ký Delivery, kiểm `deliveryDeadlineSec` (tính từ lúc nhận Voucher, D17), chạy các kiểm tra trong Spec, ký Receipt.
 - Bên bán không giao trong hạn → Receipt **FAIL, mã `LATE`, `bodyHash = 0`**, request đó không tính tiền.
 - **Đóng phiên:** 3 FAIL liên tiếp, người mua báo dừng, hết `cap` hoặc hết `expiry` → ký SessionVerdict, gọi `closeSession` (Verifier trả gas).
 - **Bắt buộc đóng mọi phiên trước `expiry + VERDICT_GRACE`** (10 phút, D10). Theo dõi mọi sự kiện `SessionOpened`, cảnh báo khi sắp trễ hạn.
 - **Checkpoint:** ký SessionVerdict tạm mỗi 20 request (D11) và gửi cho bên bán, để bên bán tự đóng phiên được nếu Verifier sập (S5).
 - **Ghi lại mọi bản Delivery.** Hai bản hợp lệ cho cùng `(sessionId, seq)` mà khác `bodyHash` → tự gọi `proveEquivocation`.
-- Lưu body tới khi phiên kết thúc + **7 ngày** (D19) để phục vụ khiếu nại, mã hóa khi lưu, sau đó xóa (V23). Body tối đa 1 MB (D20).
-- Oracle: Chainlink AVAX/USD **mainnet** `0x0A77230d17318075983913bC2145DB16C7366156` (D22, V7). Giới hạn độ cũ của giá để cấu hình được (heartbeat chưa xác minh, Q5).
-- Giới hạn tài nguyên: `maxBytes`, thời gian chạy tối đa mỗi kiểm tra, cấm `pattern` regex trong schema hoặc chỉ dùng RE2 (V24).
+- **Đóng phiên theo yêu cầu người mua:** `POST /v1/sessions/{sessionId}/close`, người mua ký EIP-712 `CloseRequest(sessionId, deadline)`. Verifier gọi `closeSession` (có request) hoặc `closeEmpty` (chưa có request, V9) trong vòng 1 phút.
+- Lưu body tới khi phiên kết thúc + **7 ngày** (D19) để phục vụ khiếu nại, sau đó xóa (V23). Body mã hóa AES-256-GCM khi lưu, khóa nằm ngoài cơ sở dữ liệu (biến môi trường ở MVP). Job xóa chạy mỗi ngày. Không ghi body vào log. Body tối đa 1 MB (D20).
+- **Oracle** (V7): Chainlink AVAX/USD **mainnet** `0x0A77230d17318075983913bC2145DB16C7366156` (D22), đọc qua 2 RPC mainnet (chính + dự phòng). `updatedAt` cũ hơn `maxOracleAgeSec` (mặc định 1 giờ, Spec §5; chỉnh lại sau Q5b) hoặc cả hai RPC lỗi → Receipt **INCONCLUSIVE** (mã 20), không phải FAIL, nên bên bán không bị trừ điểm oan. Ghi `roundId`, `answer`, `updatedAt` vào `evidenceHash` của Receipt.
+- **Giới hạn tài nguyên** (V24):
+
+  | Giới hạn | Giá trị MVP |
+  |---|---|
+  | Body | ≤ `maxBytes` của Spec, tối đa 1 MB; đọc theo luồng, cắt khi vượt |
+  | Schema | ≤ 8 KB, không `$ref` ra ngoài, độ sâu lồng ≤ 32 |
+  | `pattern` | Chỉ chạy bằng RE2 (không có backtracking, nên không bị ReDoS) |
+  | Thời gian | ≤ 500 ms mỗi kiểm tra, ≤ 2 giây cho mọi kiểm tra của một request; quá → INCONCLUSIVE mã 21 |
+  | Tốc độ | ≤ 10 request/giây mỗi phiên; ≤ 20 phiên OPEN mỗi người mua |
+  | Spec lúc mở phiên | Từ chối Spec không có đủ kiểm tra tối thiểu theo `serviceType` (Spec §7.2, V5) |
 - Khóa ký: MVP lưu trong biến môi trường hoặc file; đúng ra nên dùng KMS. Ghi log mọi chữ ký để phát hiện chữ ký lạ.
 - **Cảnh báo bất thường:** tỉ lệ PASS của một bên bán tăng vọt, bên bán mới nhận tiền dồn dập, có `closeSession` mà Verifier không gửi → báo nhóm để `revokeVerifier`.
 
@@ -364,7 +424,14 @@ function _checkAndConsume(address buyer, uint128 amount, uint256 sellerAgentId,
 **Off-chain, Scorer:**
 - `score = (k·tham_khảo + n·thật) / (k + n)`, trần điểm tham khảo 40, k = 5–10 (`AgentPay_ThietKe.md` A2). Điểm thật trọng số theo `log(passedAmount)`, có trần cho mỗi người mua (D23).
 - Nguồn tham khảo MVP: lịch sử nhận USDC của `payTo` trên mainnet (qua **Routescan**, không cần key; Glacier dự phòng; Etherscan V2 không có Avalanche ở gói miễn phí, Q8); kết quả Probe; danh sách OFAC và ví lừa đảo.
-- **Ký score attestation** EIP-712 `{agentId, score, flags, validUntil}`, hạn khoảng 1 giờ. Escrow xác minh khi mở phiên nếu `minScore > 0`.
+- **Ký score attestation** (`ScoreAttestation`, §4.2) hạn tối đa 1 giờ. Escrow **luôn** xác minh khi mở phiên (ràng buộc `agentId` ↔ ví, §5.1.2), kiểm thêm điểm nếu `minScore > 0`. Chỉ ký `wallet` khi trùng ví nhận tiền trong file đăng ký ERC-8004; gắn cờ bit 1 nếu ví nằm trong danh sách OFAC/lừa đảo.
+- **Chống thổi điểm trong MVP** (V13):
+  - Điểm thật là **trung bình theo người mua**: trước tiên lấy trung bình các phiên của từng người mua, rồi mới lấy trung bình giữa các người mua. 50 phiên của cùng một ví chỉ tính như 1 phiếu.
+  - Chỉ tính phiên có `passedAmount ≥ $0,10` (phiên quá nhỏ không đáng tin).
+  - Mỗi người mua có trọng số tối đa bằng nhau (trần mỗi người mua, D23); trọng số trong trần theo `log(passedAmount)`.
+  - Bỏ người mua chính là ví `seller` hoặc ví đã chứng minh sở hữu của bên bán.
+  - Dashboard hiện số **người mua khác nhau** bên cạnh điểm.
+  - Sau MVP: loại ví được bên bán nạp tiền, trọng số theo tuổi ví và uy tín người mua.
 - **Probe:** gọi thử endpoint của bên bán theo chu kỳ, kiểm 402 và Spec có hợp lệ không; thỉnh thoảng mua thử.
 - `minScore` mặc định = 50 (D25), cao hơn trần điểm tham khảo (40), nên bên bán chỉ có điểm tham khảo không nhận được phiên với luật mặc định.
 
@@ -372,16 +439,16 @@ function _checkAndConsume(address buyer, uint128 amount, uint256 sellerAgentId,
 
 - Tạo phản hồi 402 scheme `agentpay-session` có `extensions.agentpay` (thông số phiên + Spec, Spec §2).
 - Mở phiên: chuyển chữ ký EIP-3009 cho facilitator `/settle`. Đọc thông số phiên một lần rồi lưu lại.
-- **Mỗi request: kiểm Voucher** trước khi làm việc: đúng chữ ký người mua của phiên, `seq` tăng đúng 1, `cumulativeAmount = seq × giá` và ≤ `cap`, phiên chưa hết hạn. Không đạt → từ chối. **Đây là phần thêm việc nhiều nhất** so với PayCrow.
+- **Mỗi request: kiểm Voucher** trước khi làm việc: đúng chữ ký người mua của phiên, `seq` tăng đúng 1, `cumulativeAmount = seq × giá` và ≤ `cap − sessionFee`, phiên chưa hết hạn. Không đạt → từ chối. **Đây là phần thêm việc nhiều nhất** so với PayCrow.
 - Trả body kèm chữ ký Delivery.
 - Lưu Voucher mới nhất, Receipt và checkpoint SessionVerdict; tự gọi `closeSession` được nếu Verifier không đóng.
 
 ### 5.6 Buyer SDK / MCP server
 
-- Đọc 402; dùng phiên đang mở với bên bán đó nếu còn, không thì mở phiên mới (chọn `cap`, `expiry`).
+- Đọc 402; dùng phiên đang mở với bên bán đó nếu còn, không thì mở phiên mới (chọn `cap`, `expiry`). Chỉ ký EIP-3009 ngay trước khi cần, với `validBefore = now + 2 phút`. Mở phiên thất bại hoặc người dùng hủy → gọi `cancelAuthorization` để chữ ký đó không dùng được nữa (V9).
 - **Kiểm Spec trước khi trả** (Spec §7.2): phiên bản, loại kiểm tra, Verifier, Escrow, ERC-8004 khớp `payTo` và tên miền, Spec tối thiểu.
 - **Chỉ mở phiên với Verifier ACTIVE trong VerifierRegistry.** Từ chối 402 ghi Verifier lạ, kể cả khi contract cũng sẽ chặn (V1).
-- Mỗi request: ký Voucher, gửi qua Verifier. Nhận body + Receipt: kiểm chữ ký Delivery và Receipt, lưu làm bằng chứng.
+- Mỗi request: ký Voucher (`seq` tăng 1, `cumulativeAmount = seq × giá ≤ cap − sessionFee`), gửi qua Verifier. Nhận body + Receipt: kiểm chữ ký Delivery và Receipt, kiểm `bodyHash` khớp body nhận được, lưu làm bằng chứng. Không nhận Receipt trong `deliveryDeadlineSec` + 5 giây → ngừng ký Voucher mới và yêu cầu đóng phiên.
 - **Tự kiểm lại:** chạy lại các kiểm tra của Spec trên body nhận được. Mình thấy FAIL mà Receipt ghi PASS → dừng phiên, lưu bằng chứng, khiếu nại trong khoảng chờ (V1).
 - Theo dõi SessionVerdict trên chain, đối chiếu với các Receipt đã lưu.
 - Đóng phiên khi xong việc (báo cho Verifier), không để tiền bị khóa tới hết `expiry`.
@@ -395,6 +462,7 @@ function _checkAndConsume(address buyer, uint128 amount, uint256 sellerAgentId,
 ### 5.8 Dashboard
 
 - Chủ agent (đăng nhập bằng ví admin): đặt và siết luật người mua, đề xuất nới luật, xem chi tiêu, **nút dừng** (`pause` luật người mua), cảnh báo.
+- **Cảnh báo bắt buộc trong MVP:** có `LoosenProposed` hoặc `setAdmin` đang chờ (kèm nút `cancelLoosen`, V-ADM); chi tiêu trong 1 giờ vượt 50% `dailyCap`; phiên mở với bên bán chưa từng dùng (V16).
 - Màn demo: dòng thời gian của phiên, bộ đếm PASS/FAIL theo từng request, số dư hai bên, điểm uy tín thay đổi theo thời gian thực.
 
 ---
@@ -415,7 +483,8 @@ Không cần cấp quyền feedback cho Escrow: ERC-8004 v2.0.0 đã bỏ `feedb
 ### 6.2 Chuẩn bị ví người mua
 
 ```
-1. Script cài đặt (không phải agent) dùng khóa EOA gọi registerBuyer(admin, policy)
+1. Script cài đặt (không phải agent) dùng khóa EOA gọi registerBuyer(admin, policy)   ← bắt buộc
+   (không đăng ký thì contract chỉ chặn cap > $20, không có minScore / dailyCap)
 2. EOA có sẵn USDC; không cần nạp đi đâu (khuyến nghị: chỉ để ít tiền, §3.4)
 3. Khóa EOA đặt trong MCP server của AgentPay; agent chỉ được cấp tool AgentPay
 ```
@@ -466,7 +535,7 @@ Trường hợp 2: không ai đóng phiên (Verifier sập và bên bán không 
 OPEN → quá expiry + VERDICT_GRACE → closeSession bị khóa → chỉ còn refund()
      → bất kỳ ai gọi refund() → REFUNDED: hoàn 100% cap, uy tín không đổi
 ```
-Bên bán được bảo vệ khỏi trường hợp 2 bằng checkpoint mỗi 20 request (D11): có checkpoint thì bên bán tự gọi `closeSession` được.
+Bên bán được bảo vệ khỏi trường hợp 2 bằng checkpoint mỗi 20 request (D11): có checkpoint thì bên bán tự gọi `closeSession` được trong khoảng **[`expiry`, `expiry + VERDICT_GRACE`]**. Bên bán không được đóng sớm hơn `expiry`, để không cắt ngang phiên đang chạy bằng một checkpoint cũ (S10). Seller SDK đặt lịch tự nộp checkpoint mới nhất ngay sau `expiry` nếu phiên vẫn OPEN.
 
 ### 6.7 INCONCLUSIVE
 
@@ -478,13 +547,16 @@ Oracle lỗi → Verifier thử lại trong deliveryDeadlineSec → Receipt INCO
 ### 6.8 Khiếu nại
 
 ```
-CLOSING → challenge() + cọc → CHALLENGED
-→ Arbiter (MVP: nhóm, D4) kiểm định lại bằng body + Receipt đã lưu, với thời điểm nhận và giá oracle ban đầu
-→ resolveChallenge(passedAmount đúng):
+CLOSING → người mua hoặc bên bán: challenge(reasonCode, bondAuth) → CHALLENGED, hạn xử lý 24 giờ
+→ Arbiter (MVP: nhóm, D4) kiểm định lại bằng body + Receipt đã lưu,
+  dùng đúng receivedAt và dữ liệu oracle trong evidenceHash (V-TIME)
+→ resolveChallenge(passedAmount đúng) → SETTLED:
      khiếu nại đúng: sửa passedAmount, trả cọc cho bên khiếu nại
-     khiếu nại sai : giữ kết quả, cọc → bên còn lại / quỹ
-→ Arbiter không xử lý trong thời hạn T → hoàn người mua, không trừ uy tín (Q12)
+     khiếu nại sai : giữ kết quả, cọc → bên còn lại
+→ quá 24 giờ mà Arbiter chưa xử lý → bất kỳ ai gọi expireChallenge()
+     → REFUNDED: hoàn người mua 100% cap, trả cọc cho bên khiếu nại, không đổi uy tín (Q12)
 ```
+Mã lý do khiếu nại (MVP): `1` Receipt FAIL nhưng Verdict tính PASS; `2` Verdict thiếu request đã có Receipt PASS (bên bán khiếu nại); `3` tự kiểm lại của người mua khác Receipt; `9` khác.
 Bằng chứng mạnh nhất của người mua: Receipt có chữ ký Verifier ghi FAIL, trong khi SessionVerdict tính request đó là PASS (S1).
 
 ### 6.9 Bên bán gửi hai bản khác nhau (equivocation)
@@ -528,6 +600,7 @@ Probe chạy định kỳ → cập nhật phần tham khảo
    │     │ challenge()       └──────────────────────────────┤
    │     ▼                                                  │
    │  CHALLENGED ── resolveChallenge() ──► SETTLED          │
+   │     └──────── expireChallenge() ─────────┼────────────►│
    │                                          ▲             │
    └── finalize() ────────────────────────────┘             │
        (closeEmpty: phiên không có request) ────────────────┘
@@ -535,14 +608,15 @@ Probe chạy định kỳ → cập nhật phần tham khảo
 
 | Từ | Sang | Hàm | Điều kiện |
 |---|---|---|---|
-| NONE | OPEN | `openWithAuthorization` | Nonce khớp; `cap` trong giới hạn và trong luật người mua; Verifier ACTIVE; trần tiền đang chờ chưa vượt |
-| OPEN | CLOSING | `closeSession` | Chữ ký Voucher + SessionVerdict hợp lệ; `lastSeq` khớp; `passedAmount ≤ cumulativeAmount ≤ cap`; Verifier chưa bị thu hồi; `now ≤ expiry + VERDICT_GRACE`. `challengeWindow = 0` thì sang thẳng SETTLED |
-| OPEN | REFUNDED | `closeEmpty` | Không có request nào |
+| NONE | OPEN | `openWithAuthorization` | Đủ 9 bước kiểm ở §5.1.1 (nonce, hạn chữ ký, Verifier, trần tiền đang chờ, giới hạn `cap`, ràng buộc bên bán, luật người mua) |
+| OPEN | CLOSING | `closeSession` | Chữ ký Voucher + SessionVerdict hợp lệ; `specHash`, `lastSeq` khớp; `passedAmount ≤ cumulativeAmount ≤ cap − sessionFee`; Verifier chưa bị thu hồi; người gọi là Verifier, hoặc `now ≥ expiry`; `now ≤ expiry + VERDICT_GRACE`. `challengeWindow = 0` thì sang thẳng SETTLED |
+| OPEN | REFUNDED | `closeEmpty` | Verdict có `lastSeq = 0` |
 | OPEN | REFUNDED | `refund` | `now > expiry + VERDICT_GRACE`; uy tín không đổi |
 | OPEN / CLOSING | REFUNDED | `proveEquivocation` | Hai Delivery hợp lệ cho cùng `(sessionId, seq)`, khác `bodyHash` |
-| CLOSING | CHALLENGED | `challenge` | `now ≤ challengeEnd`; đủ tiền cọc |
+| CLOSING | CHALLENGED | `challenge` | `now ≤ challengeEnd`; người gọi là người mua hoặc bên bán; đủ tiền cọc |
 | CLOSING | SETTLED | `finalize` | `now > challengeEnd` |
-| CHALLENGED | SETTLED | `resolveChallenge` | Chỉ Arbiter |
+| CHALLENGED | SETTLED | `resolveChallenge` | Chỉ Arbiter, `now ≤ resolveDeadline` |
+| CHALLENGED | REFUNDED | `expireChallenge` | `now > resolveDeadline` |
 
 **Đóng phiên muộn:** sau mốc `expiry + VERDICT_GRACE`, trạng thái vẫn là OPEN cho tới khi có người gọi `refund()`, vì contract không tự đổi trạng thái khi hết giờ. Nếu `closeSession` không kiểm thời gian, trong khoảng này sẽ có hai giao dịch cùng hợp lệ (`refund` và `closeSession`), giao dịch nào vào block trước thì thắng, nên kết quả phụ thuộc thứ tự giao dịch và có thể bị chen ngang (front-running). → `closeSession` revert `VerdictTooLate` sau mốc này. Từ đó chỉ còn `refund()`, gọi lúc nào cũng cho cùng một kết quả.
 
@@ -566,16 +640,23 @@ struct Session {
     uint32  deliveryDeadlineSec;
     uint32  challengeWindowSec;
     uint64  challengeEnd;
+    uint128 sessionFee;         // chốt lúc mở (§5.1.5)
+    uint16  feeBps;             // chốt lúc mở
+    uint128 cumulativeAmount;   // từ Voucher nộp khi đóng
     uint128 passedAmount;       // từ SessionVerdict
     uint32  passCount; uint32 failCount; uint32 inconclusiveCount;
     bytes32 receiptsRoot;
     State   state;              // NONE, OPEN, CLOSING, CHALLENGED, SETTLED, REFUNDED
     address challenger;
     uint128 challengeBond;
+    uint64  resolveDeadline;    // challenge + RESOLVE_TIMEOUT
 }
 mapping(address => VerifierInfo) public verifiers;       // active, maxInFlight
 mapping(address => uint256) public inFlightByVerifier;
 mapping(address => uint256) public withdrawable;          // chỉ dùng khi chuyển thẳng bị lỗi
+uint256 public feesAccrued;
+address public scorerSigner;  address public arbiter;  address public guardian;
+uint128 public sessionFee;    uint16  public feeBps;   bool    public paused;
 // + BuyerPolicy / Bucket / PendingLoosen / sellerAllowed (§5.1.2)
 ```
 Tối ưu sau: chỉ lưu mã băm của phần tham số không đổi, giảm khoảng 80–90k gas khi mở phiên (§9.4).
@@ -586,7 +667,7 @@ Tối ưu sau: chỉ lưu mã băm của phần tham số không đổi, giảm 
 |---|---|---|
 | `sessions` | sessionId, buyer, seller, cap, expiry, trạng thái, Voucher mới nhất | Verifier |
 | `requests` | sessionId, seq, requestHash, voucherSig, bodyHash, body (mã hóa), deliverySig, receivedAt | Verifier |
-| `receipts` | sessionId, seq, outcome, reasonCode, amount, sig | Verifier (gửi cho cả hai bên) |
+| `receipts` | sessionId, seq, outcome, reasonCode, amount, receivedAt, evidenceHash, oracle (feed, roundId, answer, updatedAt), sig | Verifier (gửi cho cả hai bên) |
 | `session_verdicts` | sessionId, bản tạm/bản cuối, passedAmount, receiptsRoot, sig, txHash | Verifier |
 | `sellers` | agentId, payTo, domains, mainnetWallets (đã chứng minh), lastProbe | Scorer |
 | `score_inputs` | agentId, source, value, observedAt | Scorer |
@@ -645,8 +726,10 @@ Chia cho N request: 100 request → khoảng 5k gas/request; 1.000 request → k
 
 ### 9.5 Tiền cọc khiếu nại
 
-- Đề xuất: `bond = max(10% × số tiền tranh chấp, $0,10)` (Q13).
+- `bond = max(10% × số tiền tranh chấp, $0,10)` (Q13, D34). Số tiền tranh chấp: người mua khiếu nại = `passedAmount`; bên bán khiếu nại = `cumulativeAmount − passedAmount`.
+- Trả bằng EIP-3009 `receiveWithAuthorization` kèm theo `challenge` (một giao dịch, không cần `approve`).
 - Đủ lớn để không ai khiếu nại bừa (V11), đủ nhỏ để người bị hại vẫn dám khiếu nại.
+- Khiếu nại sai: cọc về bên còn lại. Khiếu nại đúng hoặc Arbiter quá hạn: trả lại cọc.
 - MVP: Arbiter là nhóm, cọc chủ yếu mang tính minh họa (D4).
 
 ---
@@ -672,14 +755,56 @@ Chia cho N request: 100 request → khoảng 5k gas/request; 1.000 request → k
 
 Mức độ: 🔴 nghiêm trọng · 🟠 cao · 🟡 trung bình · ⚪ thấp. "MVP" = phải xử lý trước demo.
 
+### 11.0 Danh sách xử lý trong MVP
+
+> **Trạng thái 2026-11-17:** chưa có code. Mọi dòng dưới đây đã có **cơ chế cụ thể trong thiết kế**, và chỉ coi là xong khi test ở cột cuối chạy qua. Cột "Test" là kế hoạch test Foundry (contract) hoặc test tích hợp (off-chain).
+
+**Contract (`AgentPaySessionEscrow`)**
+
+| # | Thiết kế ở | Test chứng minh |
+|---|---|---|
+| V1 | §5.1.1 bước (4), §5.1.3 | Verifier lạ → `UnknownVerifier`; vượt `maxInFlight` → revert; `revokeVerifier` xong thì `closeSession` của khóa cũ revert, phiên `refund` đủ `cap` |
+| V3 | §5.1.1 `proveEquivocation` | Hai Delivery khác `bodyHash` cùng `(sessionId, seq)` → REFUNDED, người mua nhận đủ `cap`, feedback −100; hai Delivery giống nhau → revert |
+| V9 | §5.1.1 bước (3), `closeEmpty` | `validBefore > now + 10 phút` → revert; `closeEmpty` hoàn đủ, không thu phí |
+| V15 | §5.1.2 ràng buộc bên bán | `att.wallet ≠ seller` hoặc `att.agentId ≠ sellerAgentId` → revert; attestation hết hạn / quá 1 giờ / sai chữ ký / bị gắn cờ → revert |
+| V16, V-PROMPT | §5.1.2 | Vượt `maxPerSession` → `OverPerSession`; vượt bucket → `OverDailyCap`; điểm thấp → `BadScore`; đang `pause` → `BuyerPaused` |
+| V18 | §5.1.2 token bucket | Tiêu hết hạn mức lúc 23:59, thử lại 00:01 → revert; sau 12 giờ hồi đúng một nửa |
+| V19 | §5.1.1 `finalize`, `withdraw(to)` | Mock USDC chặn ví bên bán → `finalize` không revert, tiền vào `withdrawable`; `withdraw(to)` về ví khác thành công |
+| V21, S3 | §4.2 | Voucher / Verdict của phiên khác, chain khác, contract khác → revert |
+| V26 | §5.1.4, §5.1.5 | Đặt phí vượt `MAX_SESSION_FEE` / `MAX_FEE_BPS` → revert; đổi phí không ảnh hưởng phiên đang mở |
+| V-ADM | §5.1.2 hàm quản lý | Nới luật / `unpause` / thêm bên bán / `setAdmin` trước 24 giờ → revert; siết thì có hiệu lực ngay; `...BySig` dùng lại chữ ký → revert |
+| V-ID, S2, S4 | §5.1.1 `closeSession` | `lastSeq ≠ voucher.seq` → revert; `cumulativeAmount > cap − sessionFee` → revert; `passedAmount > cumulativeAmount` → revert |
+| V-RE | §5.1.1, §5.1.5 | Fuzz: tổng tiền ra luôn bằng `cap` với mọi `cap`, `passedAmount`, phí; reentrancy qua token giả → revert |
+| S10 | §5.1.1 `closeSession` | Bên bán gọi trước `expiry` → `TooEarly`; sau `expiry` với checkpoint hợp lệ → thành công |
+| S11 | §5.1.5 | Phiên dùng hết `cap − sessionFee`, tất cả PASS → người mua nhận đúng 0, AgentPay nhận đủ phí |
+| S12 | §5.1.1 `expireChallenge` | Quá 24 giờ sau `challenge` → `expireChallenge` hoàn đủ `cap` + trả cọc; `resolveChallenge` sau hạn → revert |
+| §7 | `VerdictTooLate` | `closeSession` sau `expiry + VERDICT_GRACE` → revert; chỉ còn `refund` |
+
+**Off-chain (Verifier, SDK, Scorer)**
+
+| # | Thiết kế ở | Test chứng minh |
+|---|---|---|
+| V1 (3) | §5.6 tự kiểm lại | Verifier giả ký PASS cho body sai → Buyer SDK dừng phiên, gọi `challenge` |
+| V4 | §5.3 relay | Người mua chỉ nhận body qua Verifier; `bodyHash` của body nhận được khớp Receipt |
+| V5 | §5.3, Spec §7.2 | 402 có Spec `price-feed` thiếu `oracle-deviation` → SDK và Verifier đều từ chối |
+| V7 | §5.3 oracle | RPC chính chết → dùng RPC dự phòng; giá cũ hơn `maxOracleAgeSec` → INCONCLUSIVE, không phải FAIL |
+| V13 | §5.4 chống thổi điểm | 50 phiên của 1 ví → điểm chỉ tính 1 phiếu; phiên < $0,10 không tính |
+| V23 | §5.3 lưu trữ | Body trong DB là bản mã hóa; quá 7 ngày bị xóa; log không chứa body |
+| V24 | §5.3 giới hạn tài nguyên | Body 2 MB → cắt, FAIL `TOO_LARGE`; regex gây ReDoS chạy RE2 không treo; kiểm tra quá 500 ms → INCONCLUSIVE |
+| V-TIME | §4.2 Receipt | Kiểm định lại một request cũ bằng `receivedAt` + `evidenceHash` → cùng kết quả |
+| S5 | §5.5, §6.6 | Tắt Verifier giữa phiên → bên bán nộp checkpoint sau `expiry`, nhận đúng tiền các request PASS tới checkpoint |
+| V-TOOL | §3.4 | README có mục cài đặt an toàn; MCP server không lộ khóa qua tool nào |
+
+**Không phải code:** V-HACK và V29 → hỏi ban tổ chức trong tuần 1 (§14.4). V5, V6, V-DIG, V8, V13 (phần còn lại), V16 (`transfer` thẳng), V23, V30, S9 và việc nhóm giữ vai Verifier / Arbiter / Scorer **vẫn còn rủi ro**, phải nói thẳng khi thuyết trình (§10).
+
 ### 11.1 Contract và tiền
 
 | # | Lỗ hổng | Mức | Kịch bản | Cách giảm | Khi nào |
 |---|---|---|---|---|---|
 | V1 | **Lộ khóa Verifier** | 🔴 | Kẻ gian ký PASS cho mọi phiên có bên bán là đồng bọn; ký FAIL cho bên bán trung thực; hoặc không ký gì (mọi phiên hết hạn → hoàn tiền). **Không** lấy được tiền của phiên có bên bán khác, **không** giả được Voucher | (1) Giới hạn bởi Voucher (§4.3). (2) Chỉ chấp nhận Verifier đã duyệt (VerifierRegistry), vì nếu bên bán tự chọn Verifier thì tương đương đã có khóa. (3) Người mua tự kiểm lại và khiếu nại. (4) Trần tiền đang chờ; khoảng chờ khiếu nại; `pause()` + `revokeVerifier`. (5) Theo dõi bất thường. (6) Sau MVP: KMS/HSM, nhiều Verifier ký 2/3, Verifier đặt cọc | MVP: (1)–(4); sau: (5)(6) |
-| V19 | **USDC blacklist** | 🟠 | Circle chặn ví bên bán → chuyển tiền bị revert → `finalize` kẹt | Push có fallback pull (`withdrawable`); cho người nhận rút về địa chỉ khác đã đăng ký | MVP |
-| V26 | **Quyền admin** | 🟠 | Admin đổi arbiter hoặc phí bất ngờ | Verifier chốt theo từng phiên; timelock cho thay đổi admin; trần phí trong contract | MVP (chốt Verifier), sau (timelock) |
-| V9 | **Facilitator giữ chữ ký rồi gửi muộn** | 🟡 | Phiên được mở khi người mua đã bỏ đi → khóa tiền vô ích tới hết `expiry` | `validBefore` ngắn (≤ 2 phút); SDK gọi `cancelAuthorization` khi hủy; người mua đóng phiên sớm được | MVP |
+| V19 | **USDC blacklist** | 🟠 | Circle chặn ví bên bán → chuyển tiền bị revert → `finalize` kẹt | Push có fallback pull (`withdrawable`); `withdraw(to)` rút về địa chỉ khác | MVP |
+| V26 | **Quyền admin** | 🟠 | Admin đổi arbiter hoặc phí bất ngờ | Verifier và phí chốt theo từng phiên; trần phí cứng `MAX_SESSION_FEE`, `MAX_FEE_BPS`; timelock cho thay đổi admin | MVP (chốt theo phiên, trần phí), sau (timelock) |
+| V9 | **Facilitator giữ chữ ký rồi gửi muộn** | 🟡 | Phiên được mở khi người mua đã bỏ đi → khóa tiền vô ích tới hết `expiry` | SDK đặt `validBefore` = 2 phút, contract từ chối quá 10 phút; SDK gọi `cancelAuthorization` khi hủy; người mua yêu cầu Verifier `closeEmpty` | MVP |
 | V21 | **Dùng lại Voucher, Receipt, SessionVerdict hoặc Delivery** | 🟡 | Dùng chữ ký của phiên này cho phiên khác, chain khác | EIP-712 domain có `chainId` + `verifyingContract`; mọi struct có `sessionId` (+ `seq`, `specHash`, `bodyHash`) | MVP |
 | V-ID | **Dùng một Voucher cho nhiều request** | 🟡 | Người mua gửi lại cùng Voucher để lấy thêm dữ liệu | `seq` tăng đúng 1 và `cumulativeAmount = seq × giá`; Voucher gắn `requestHash` | MVP |
 | V-RE | Reentrancy, làm tròn phí | ⚪ | — | `nonReentrant`, checks-effects-interactions; test làm tròn với số nhỏ | MVP |
@@ -691,11 +816,14 @@ Mức độ: 🔴 nghiêm trọng · 🟠 cao · 🟡 trung bình · ⚪ thấp.
 | S1 | Verifier + bên bán thông đồng, khai mọi request đều PASS | Bị chặn trên bởi Voucher. Người mua có Receipt từng request: Receipt FAIL mà `receiptsRoot` ghi PASS → bằng chứng Verifier gian lận (sau MVP: `proveReceiptMismatch` với Merkle proof, Q28). Trần `maxInFlightPerVerifier` vẫn áp |
 | S2 | Bên bán nộp Voucher cũ (số nhỏ hơn) | Không có lợi cho bên bán. Contract bắt `lastSeq == voucher.seq` |
 | S3 | Phát lại Voucher sang phiên khác hoặc contract khác | Có `sessionId` + EIP-712 domain |
-| S4 | Người mua ký Voucher vượt `cap` | Bên bán từ chối phục vụ. Contract kẹp `cumulativeAmount ≤ cap` |
+| S4 | Người mua ký Voucher vượt `cap` | Bên bán từ chối phục vụ. Contract revert nếu `cumulativeAmount > cap − sessionFee` |
 | S5 | Verifier không đóng phiên → bên bán mất tiền các request đã PASS | Checkpoint mỗi 20 request (D11), bên bán tự nộp `closeSession`. Quá hạn mà không ai đóng mới hoàn người mua |
 | S6 | Tiền bị khóa lâu | `expiry` tối đa 24 giờ; người mua đóng sớm được bất cứ lúc nào |
 | S7 | Hạn mức ngày bị trừ hết `cap` dù chỉ dùng một phần | MVP: trừ `cap` lúc mở phiên, không cộng lại phần hoàn (D16). Có thể xem lại sau MVP |
 | S9 | Verifier nằm trên đường đi của mọi request (độ trễ, điểm lỗi duy nhất) | Đánh đổi của thiết kế relay (D18); sau MVP cho nhiều Verifier |
+| S10 | Bên bán dùng checkpoint cũ để đóng phiên sớm, cắt ngang phiên đang chạy | Bên bán chỉ được `closeSession` khi `now ≥ expiry`; trước đó chỉ Verifier đóng được |
+| S11 | Mọi request PASS và dùng hết `cap` → không còn tiền để trừ `sessionFee` | Tiền dùng được = `cap − sessionFee`; Voucher vượt mức này không hợp lệ (§5.1.5) |
+| S12 | Arbiter không xử lý → phiên kẹt mãi ở CHALLENGED | `expireChallenge` sau 24 giờ: hoàn người mua, trả cọc, không đổi uy tín |
 
 ### 11.3 Kiểm định
 
@@ -717,7 +845,7 @@ Mức độ: 🔴 nghiêm trọng · 🟠 cao · 🟡 trung bình · ⚪ thấp.
 |---|---|---|---|---|---|
 | V13 | **Tự mua của mình để thổi điểm (wash trading)** | 🔴 | Bên bán tạo 50 ví mua, mỗi ví mở một phiên nhỏ toàn PASS → 50 feedback tốt với chi phí ~50 × (`sessionFee` + gas) | Đếm **người mua khác nhau**; trần điểm mỗi người mua; trọng số theo tuổi và uy tín người mua; loại ví được bên bán nạp tiền; trọng số theo số tiền; điểm nhạt dần | MVP (đếm người mua khác nhau, trần mỗi người mua) |
 | V14 | **Thổi điểm tham khảo trên mainnet** | 🟠 | Tự chuyển USDC giữa các ví vào `payTo` | Như V13 + trần 40 + bắt buộc chứng minh sở hữu ví | MVP |
-| V15 | **Mạo danh** | 🟠 | Link lạ khai `agentId` của bên uy tín | `payTo` phải trùng ví ERC-8004; tên miền phải có trong file đăng ký | MVP |
+| V15 | **Mạo danh** | 🟠 | Link lạ khai `agentId` của bên uy tín để được tin; hoặc mở phiên với `agentId` của đối thủ rồi cố tình FAIL để hạ điểm họ | SDK: `payTo` phải trùng ví ERC-8004, tên miền phải có trong file đăng ký. Contract: luôn kiểm `ScoreAttestation` ràng buộc `agentId` ↔ ví `seller` (§5.1.2) | MVP |
 | V-SC | **Scorer bị lộ khóa hoặc sai** | 🟠 | Ký điểm cao cho bên bán xấu | Hạn attestation ngắn; luật người mua vẫn giữ hạn mức; admin bật allowlist bên bán | MVP (hạn ngắn) |
 | V-NEG | **Hạ điểm đối thủ** | ⚪ | Người mua muốn làm FAIL bên bán | Không làm được: Receipt dựa trên dữ liệu bên bán đã ký. Cách duy nhất là khiếu nại bừa, và sẽ mất cọc | — |
 
@@ -803,7 +931,17 @@ V17 (ERC-1271) và V-OWN (mất khóa owner của Policy Wallet) đã bỏ cùng
 | D28 | Thông điệp khác biệt: "Kiểm định tự động bằng Spec khóa on-chain + thanh toán vi mô theo phiên + hạn mức cho EOA" |
 | D29 | Gói doanh nghiệp: dashboard nhiều agent, Verifier riêng, luật nâng cao; giá chưa chốt (Q22) |
 
-Các câu hỏi cũ đã được thay bằng quyết định: Q9 → D1, Q10 → D17, Q11 → D15, Q14 → D18, Q15 → D9, Q16 → D23, Q17 → D25, Q18 → D26, Q19 → D14, Q20 → trường `requestHash` trong Voucher, Q21 → D27, Q23 → D28, Q24 → ký quỹ theo phiên + D13, Q26 → D16, Q27 → D13.
+**G. Tham số an toàn (thêm 2026-11-17, khi đưa cách xử lý lỗ hổng vào thiết kế)**
+| # | Quyết định |
+|---|---|
+| D30 | `MAX_AUTH_TTL` = **10 phút** (SDK dùng 2 phút); `MAX_ATTEST_TTL` = **1 giờ** |
+| D31 | Ràng buộc `agentId` ↔ ví bên bán bằng `ScoreAttestation` là **bắt buộc** với mọi phiên |
+| D32 | Tiền dùng được trong phiên = `cap − sessionFee`; phí chốt theo phiên; trần cứng `MAX_SESSION_FEE` = $0,10, `MAX_FEE_BPS` = 1% |
+| D33 | Bên bán chỉ tự đóng phiên bằng checkpoint khi `now ≥ expiry` |
+| D34 | Khiếu nại: cọc `max(10% số tiền tranh chấp, $0,10)` trả bằng EIP-3009; Arbiter có **24 giờ**, quá hạn thì `expireChallenge` hoàn người mua (thay Q12, Q13) |
+| D35 | Giới hạn Verifier: body ≤ 1 MB, schema ≤ 8 KB, RE2, 500 ms mỗi kiểm tra, 10 request/giây mỗi phiên, 20 phiên OPEN mỗi người mua; oracle cũ hoặc RPC lỗi → INCONCLUSIVE |
+
+Các câu hỏi cũ đã được thay bằng quyết định: Q9 → D1, Q10 → D17, Q11 → D15, Q14 → D18, Q15 → D9, Q16 → D23, Q17 → D25, Q18 → D26, Q19 → D14, Q20 → trường `requestHash` trong Voucher, Q21 → D27, Q23 → D28, Q24 → ký quỹ theo phiên + D13, Q26 → D16, Q27 → D13, Q12 và Q13 → D34.
 
 ---
 
@@ -832,9 +970,8 @@ Chi tiết và nguồn: `reports/Xác minh kỹ thuật AgentPay.md`.
 | Q25b | Bên bán có tự `claim()` trong `x402BatchSettlement.sol` mà không cần `receiverAuthorizer` (Verifier) không? | Đọc contract. Tự claim được → không dùng lại được, giữ contract riêng và chỉ làm định dạng tương thích | Tuần 1 |
 | Q5b | Heartbeat và ngưỡng lệch của feed AVAX/USD mainnet | Tra data.chain.link, đặt giới hạn độ cũ theo đó | Trước khi code Verifier |
 | Q7b | Con số `sessionFee` cụ thể | Đo gas một phiên trên fork, chốt trong khoảng D13 | Tuần 1 |
-| Q-ID | Identity Registry v2.0.0 có hàm đọc ví nhận tiền của `agentId` không | Kiểm khi code; không có thì Scorer ký kèm trong attestation | Khi code |
-| Q12 | Arbiter không xử lý khiếu nại trong thời hạn T thì mặc định thế nào? | Hoàn người mua, không trừ uy tín | Áp dụng nếu không ai phản đối |
-| Q13 | Cọc khiếu nại bao nhiêu? | `max(10% số tiền tranh chấp, $0,10)` | Áp dụng nếu không ai phản đối |
+| Q-ID | Identity Registry v2.0.0 có hàm đọc ví nhận tiền của `agentId` không | Kiểm khi code. Không có thì giữ cách hiện tại: Scorer ký `wallet` trong attestation (D31) | Khi code |
+| Q-HACK | Luật cuộc thi có cho dùng code có sẵn (PayCrow, MIT) không; có vấn đề pháp lý khi nhóm làm Arbiter không (V-HACK, V29) | Hỏi ban tổ chức / mentor | Tuần 1 |
 | Q28 | Receipt từng request có cần đưa lên chain khi khiếu nại không? | MVP: chỉ lưu off-chain + `receiptsRoot`; hàm khiếu nại theo Merkle proof để sau | — |
 | Q22 | Gói doanh nghiệp giá bao nhiêu? | Chưa cần cho MVP | Slide |
 
@@ -844,7 +981,8 @@ Chi tiết và nguồn: `reports/Xác minh kỹ thuật AgentPay.md`.
 
 ### 14.1 Phải có
 
-- `AgentPaySessionEscrow`: `openWithAuthorization`, luật người mua (`registerBuyer`, `tighten`, `proposeLoosen`/`applyLoosen`, `pause`), `closeSession`, `closeEmpty`, `finalize` (push, lỗi thì pull), `refund`, `proveEquivocation`, `challenge`/`resolveChallenge`, trần tiền đang chờ, VerifierRegistry.
+- `AgentPaySessionEscrow`: `openWithAuthorization` (9 bước kiểm, gồm ràng buộc bên bán), luật người mua (`registerBuyer`, `tighten`, `proposeLoosen`/`applyLoosen`/`cancelLoosen`, `pause`, bản `...BySig`), `closeSession`, `closeEmpty`, `finalize` (push, lỗi thì pull), `withdraw(to)`, `refund`, `proveEquivocation`, `challenge`/`resolveChallenge`/`expireChallenge`, phí chốt theo phiên có trần, trần tiền đang chờ, VerifierRegistry.
+- **Toàn bộ test ở §11.0** chạy qua (Foundry cho contract, test tích hợp cho off-chain).
 - Facilitator: sửa `packages/x402-bridge` (D3), scheme `agentpay-session` trên Fuji.
 - Voucher / Delivery / Receipt / SessionVerdict trong Buyer SDK, Seller SDK và Verifier.
 - Verifier: relay, 4 loại kiểm tra (`json-schema`, `equals`, `freshness`, `oracle-deviation`), ký Receipt và SessionVerdict, tự đóng phiên sau 3 FAIL, checkpoint.
@@ -868,8 +1006,8 @@ Xem Phụ lục B.
 
 | Tuần | Ngày | Việc |
 |---|---|---|
-| 1 | 11/11 – 17/11 | ~~Xác minh Q1–Q8, Q25~~ (đã xong). Đọc `x402BatchSettlement.sol` (Q25b). Viết `AgentPaySessionEscrow` + luật người mua + VerifierRegistry + test Foundry. Đo gas một phiên trên fork, chốt `sessionFee` |
-| 2 | 18/11 – 24/11 | Facilitator (sửa x402-bridge). Verifier (relay, Receipt, SessionVerdict). Seller SDK (kiểm Voucher). Buyer SDK/MCP (ký Voucher, tự kiểm lại). Agent bán giá AVAX + agent mua. Chạy được luồng §6.3 → §6.5 trên Fuji |
+| 1 | 11/11 – 17/11 | ~~Xác minh Q1–Q8, Q25~~ (đã xong). Đọc `x402BatchSettlement.sol` (Q25b). Hỏi ban tổ chức (Q-HACK). Viết `AgentPaySessionEscrow` + luật người mua + VerifierRegistry + **test contract ở §11.0**. Đo gas một phiên trên fork, chốt `sessionFee` |
+| 2 | 18/11 – 24/11 | Facilitator (sửa x402-bridge). Verifier (relay, Receipt, SessionVerdict, giới hạn tài nguyên, mã hóa body). Seller SDK (kiểm Voucher, checkpoint). Buyer SDK/MCP (ký Voucher, tự kiểm lại, khiếu nại). Scorer ký attestation có `wallet`. Agent bán giá AVAX + agent mua. Chạy được luồng §6.3 → §6.5 trên Fuji. **Test off-chain ở §11.0** |
 | 3 | 25/11 – 30/11 | Dashboard. Scorer tối giản. README cài đặt an toàn. **Quay video demo trước 28/11.** Slide |
 
 ### 14.5 Kịch bản demo (khoảng 3 phút)

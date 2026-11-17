@@ -197,15 +197,23 @@ Domain: `{ name: "AgentPay", version: "0.2", chainId, verifyingContract: session
 ```
 Voucher(uint256 sessionId, uint32 seq, uint128 cumulativeAmount, bytes32 requestHash)
     ký bởi: khóa EOA của người mua
-    cumulativeAmount = seq × pricePerRequest (MVP giá cố định), ≤ cap
+    cumulativeAmount = seq × pricePerRequest (MVP giá cố định), ≤ cap − sessionFee
+    (sessionFee đọc từ contract lúc mở phiên và được chốt vào phiên, SystemDesign §5.1.5)
 
 Delivery(uint256 sessionId, uint32 seq, bytes32 requestHash, bytes32 bodyHash, bytes32 specHash)
     ký bởi: session.seller
 
 Receipt(uint256 sessionId, uint32 seq, bytes32 requestHash, bytes32 bodyHash,
-        uint8 outcome, uint16 reasonCode, uint128 amount)
+        uint8 outcome, uint16 reasonCode, uint128 amount,
+        uint64 receivedAt, bytes32 evidenceHash)
     ký bởi: verifier.address — off-chain, gửi cho cả người mua và bên bán
     outcome: 1 = PASS, 2 = FAIL, 3 = INCONCLUSIVE
+    receivedAt: lúc Verifier nhận body (unix giây)
+    evidenceHash: keccak256(abi.encode(feed, roundId, answer, updatedAt)) của oracle đã dùng; 0x0 nếu không dùng oracle
+
+ScoreAttestation(uint256 agentId, address wallet, uint16 score, uint16 flags, uint64 validUntil)
+    ký bởi: Scorer — domain { name: "AgentPay Scorer", version: "0.2", chainId, verifyingContract: session.contract }
+    Escrow luôn kiểm khi mở phiên: agentId == sellerAgentId, wallet == seller, còn hạn, ≤ 1 giờ
 
 SessionVerdict(uint256 sessionId, bytes32 specHash, uint32 lastSeq,
                uint32 passCount, uint32 failCount, uint32 inconclusiveCount,
@@ -229,7 +237,7 @@ SessionVerdict(uint256 sessionId, bytes32 specHash, uint32 lastSeq,
    a. Người mua gửi request qua Verifier (relay) kèm header
          PAYMENT-SIGNATURE: Voucher(sessionId, seq, cumulativeAmount, requestHash) + chữ ký
    b. Bên bán kiểm Voucher: chữ ký đúng người mua của phiên, seq tăng đúng 1,
-      cumulativeAmount = seq × giá và ≤ cap → không đạt thì trả 402 / từ chối
+      cumulativeAmount = seq × giá và ≤ cap − sessionFee → không đạt thì trả 402 / từ chối
    c. Bên bán trả body + Delivery(sessionId, seq, requestHash, bodyHash, specHash)
    d. Verifier:
          - Delivery đúng chữ ký bên bán, bodyHash khớp               → lỗi 1, 2
@@ -292,6 +300,6 @@ Từ chối nếu bất kỳ điều nào sau đây sai:
 
 1. **Dùng lại contract `batch-settlement` của x402?** Phải đọc `x402BatchSettlement.sol`: nếu bên bán (`receiver`) tự `claim()` được mà không cần `receiverAuthorizer` (Verifier) thì không dùng lại được, giữ contract riêng `AgentPaySessionEscrow` và chỉ làm định dạng Voucher tương thích.
 2. **Đo thời gian giao:** MVP dùng thời điểm Verifier nhận (D17). Verifier sập thì bên bán bị tính trễ oan. Phương án sau MVP: bên bán ghi `bodyHash` lên chain.
-3. **`freshness` và `oracle-deviation` phụ thuộc thời gian:** khi khiếu nại và kiểm định lại, phải dùng thời điểm nhận ban đầu và giá oracle ở block lúc đó.
+3. ~~`freshness` và `oracle-deviation` phụ thuộc thời gian~~ **Đã giải:** Receipt mang `receivedAt` và `evidenceHash` (§6.3), kiểm định lại dùng đúng các giá trị này.
 4. **Giá thay đổi theo request** (ví dụ theo kích thước dữ liệu): MVP dùng giá cố định `pricePerRequest`. Giá động cần thêm `amount` vào Voucher.
 5. **Heartbeat / ngưỡng lệch của feed Chainlink** trên Avalanche **[cần xác minh]**.
