@@ -1,13 +1,13 @@
 # AgentPay — Ghi chú thiết kế
 
 > Bổ sung cho `AgentPay_TomTat.docx`. Cập nhật: 2026-11-12. MVP: Avalanche Fuji, hạn 30/11/2026.
-> Từ 2026-11-12 dùng **ký quỹ theo phiên** (`AgentPay_SystemDesign.md` §14). Các quyết định đã chốt nằm ở `AgentPay_SystemDesign.md` §11.0; nếu file này khác thì theo §11.0.
+> Từ 2026-11-12 dùng **ký quỹ theo phiên** (`AgentPay_SystemDesign.md` §4). Các quyết định đã chốt nằm ở `AgentPay_SystemDesign.md` §12; nếu file này khác thì theo §12. Từ 2026-11-17 bỏ Policy Wallet, chỉ hỗ trợ ví EOA với luật người mua trong Escrow (D1).
 
 ---
 
 ## A. Điểm uy tín khởi đầu (cold-start)
 
-**Vấn đề:** hạ tầng mới nên bên bán chưa có lịch sử giao dịch qua AgentPay → điểm = 0 → bị Policy Wallet chặn → không bao giờ có giao dịch đầu tiên.
+**Vấn đề:** hạ tầng mới nên bên bán chưa có lịch sử giao dịch qua AgentPay → điểm = 0 → bị luật người mua (`minScore`) chặn → không bao giờ có giao dịch đầu tiên.
 
 **Giải pháp:** cộng sẵn *điểm tham khảo* từ dữ liệu bên ngoài, có trần và nhạt dần khi có dữ liệu thật.
 
@@ -33,7 +33,7 @@ MVP ký quỹ chạy trên Fuji nhưng **đọc dữ liệu tham khảo từ mai
 5. **Chống tự trả cho mình:** chỉ đếm ví trả tiền khác nhau; loại ví được chính bên bán nạp tiền; loại giao dịch quá nhỏ.
 6. **Minh bạch:** dashboard tách "điểm tham khảo (nguồn…)" và "điểm thật (n giao dịch)".
 
-### A3. Luật mua mặc định (luật người mua cho EOA và Policy Wallet)
+### A3. Luật mua mặc định (luật người mua trong Escrow)
 
 ```
 Đã đăng ký ERC-8004 + điểm ≥ minScore (mặc định 50) → được mở phiên, cap bình thường (≤ $20)
@@ -41,7 +41,7 @@ MVP ký quỹ chạy trên Fuji nhưng **đọc dữ liệu tham khảo từ mai
 Chưa đăng ký (chỉ có link)                          → chặn
 ```
 
-Trả thẳng không qua ký quỹ (đường D) không làm trong MVP (D2).
+Không có đường trả thẳng qua AgentPay (D2): phiên quá nhỏ thì SDK gợi ý dùng scheme `exact` thông thường.
 
 **Chống mạo danh:** chỉ coi là "đã đăng ký" khi
 - `payTo` trong phản hồi 402 **trùng** ví nhận tiền khai trong ERC-8004, **và**
@@ -90,7 +90,7 @@ Trả thẳng không qua ký quỹ (đường D) không làm trong MVP (D2).
 | Hợp lý | Lệch so với Chainlink AVAX/USD **trên mainnet** (`0x0A77230d17318075983913bC2145DB16C7366156`) ≤ 2% |
 | Độ trễ | Giao trong ≤ 10 giây kể từ khi Verifier nhận request |
 
-Kịch bản demo lỗi: bên bán trả giá lệch 20% → 3 request FAIL liên tiếp → phiên tự đóng → bên bán chỉ nhận tiền các request PASS, người mua được hoàn phần còn lại (xem `AgentPay_SystemDesign.md` §12.5).
+Kịch bản demo lỗi: bên bán trả giá lệch 20% → 3 request FAIL liên tiếp → phiên tự đóng → bên bán chỉ nhận tiền các request PASS, người mua được hoàn phần còn lại (xem `AgentPay_SystemDesign.md` §14.5).
 
 ### B4. Mức kiểm định theo giai đoạn
 

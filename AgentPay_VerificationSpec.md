@@ -1,6 +1,6 @@
 # AgentPay — `verificationSpec` v0.2 (bản nháp)
 
-> Cập nhật 2026-11-12: chuyển sang **ký quỹ theo phiên** (`AgentPay_SystemDesign.md` §14) và điền các giá trị đã xác minh (`reports/Xác minh kỹ thuật AgentPay.md`).
+> Cập nhật 2026-11-12: chuyển sang **ký quỹ theo phiên** (`AgentPay_SystemDesign.md` §4) và điền các giá trị đã xác minh (`reports/Xác minh kỹ thuật AgentPay.md`). Từ 2026-11-17 chỉ hỗ trợ ví EOA (Policy Wallet đã bỏ, SystemDesign D1).
 > Bản v0.1 (một lệnh = một escrow) đã bị thay. Phần bộ luật kiểm định (§3, §5) giữ nguyên; đổi phần thanh toán, chữ ký và luồng (§2, §4.1, §6, §7, §8).
 > Các chỗ đánh dấu **[cần xác minh]** phải kiểm tra lại trước khi code.
 
@@ -189,7 +189,6 @@ nonce = keccak256(abi.encode(
 
 - Facilitator gửi cả tham số lẫn `salt` lên `openWithAuthorization`. Contract **tính lại `nonce`** và từ chối nếu không khớp, nên facilitator hay bên bán **không đổi được spec, Verifier, giá hay thời hạn**.
 - `receiveWithAuthorization` bắt người gọi phải là người nhận (`to`), nên không ai front-run được chữ ký (đã kiểm on-chain trên Fuji).
-- **Đường B** (Policy Wallet) truyền thẳng tham số vào `openFromWallet`, không cần nonce.
 
 ### 6.3 EIP-712 của AgentPay
 
@@ -197,7 +196,7 @@ Domain: `{ name: "AgentPay", version: "0.2", chainId, verifyingContract: session
 
 ```
 Voucher(uint256 sessionId, uint32 seq, uint128 cumulativeAmount, bytes32 requestHash)
-    ký bởi: người mua (EOA hoặc session key)
+    ký bởi: khóa EOA của người mua
     cumulativeAmount = seq × pricePerRequest (MVP giá cố định), ≤ cap
 
 Delivery(uint256 sessionId, uint32 seq, bytes32 requestHash, bytes32 bodyHash, bytes32 specHash)
@@ -255,7 +254,7 @@ Từ chối nếu bất kỳ điều nào sau đây sai:
 2. `verifier.address` **ACTIVE trong VerifierRegistry** (đọc từ contract).
 3. `session.contract` nằm trong danh sách contract được tin.
 4. `session.seller` và tên miền của resource khớp với đăng ký ERC-8004 của `sellerAgentId`.
-5. Giá, `cap`, thời hạn, kích thước nằm trong giới hạn ở §4 và trong luật người mua (`maxPerEscrow` áp lên `cap`).
+5. Giá, `cap`, thời hạn, kích thước nằm trong giới hạn ở §4 và trong luật người mua (`maxPerSession` áp lên `cap`).
 6. **Spec tối thiểu theo loại dịch vụ**, để bên bán không đặt luật quá lỏng:
 
 | `serviceType` | Bắt buộc phải có |
