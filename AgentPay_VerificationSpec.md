@@ -182,12 +182,13 @@ Người mua ký EIP-3009 `receiveWithAuthorization(from, to=sessionEscrow, valu
 
 ```
 nonce = keccak256(abi.encode(
-    seller, sellerAgentId, verifier.address, specHash,
+    seller, sellerAgentId, verifier.address, voucherSigner, specHash,
     cap, pricePerRequest, expiry, deliveryDeadlineSec, challengeWindowSec, salt
 ))
 ```
 
-- Facilitator gửi cả tham số lẫn `salt` lên `openWithAuthorization`. Contract **tính lại `nonce`** và từ chối nếu không khớp, nên facilitator hay bên bán **không đổi được spec, Verifier, giá hay thời hạn**.
+- Facilitator gửi cả tham số lẫn `salt` lên `openWithAuthorization`. Contract **tính lại `nonce`** và từ chối nếu không khớp, nên facilitator hay bên bán **không đổi được spec, Verifier, `voucherSigner`, giá hay thời hạn**.
+- `voucherSigner`: khóa được ký Voucher của phiên. Chế độ Tự động: chính ví trả tiền (`from`). Chế độ Duyệt: khóa tạm do Buyer SDK tạo riêng cho phiên, ví chính duyệt qua MetaMask (SystemDesign §3.3).
 - `receiveWithAuthorization` bắt người gọi phải là người nhận (`to`), nên không ai front-run được chữ ký (đã kiểm on-chain trên Fuji).
 
 ### 6.3 EIP-712 của AgentPay
@@ -196,7 +197,7 @@ Domain: `{ name: "AgentPay", version: "0.2", chainId, verifyingContract: session
 
 ```
 Voucher(uint256 sessionId, uint32 seq, uint128 cumulativeAmount, bytes32 requestHash)
-    ký bởi: khóa EOA của người mua
+    ký bởi: session.voucherSigner (ví agent ở chế độ Tự động, khóa tạm ở chế độ Duyệt)
     cumulativeAmount = seq × pricePerRequest (MVP giá cố định), ≤ cap − sessionFee
     (sessionFee đọc từ contract lúc mở phiên và được chốt vào phiên, SystemDesign §5.1.5)
 
@@ -231,12 +232,13 @@ SessionVerdict(uint256 sessionId, bytes32 specHash, uint32 lastSeq,
 ```
 1. Người mua GET resource → 402 kèm extensions.agentpay (scheme agentpay-session)
 2. Người mua kiểm tra spec và phiên (§7.2). Không đạt → dừng
-3. Người mua chọn cap, expiry; ký receiveWithAuthorization (nonce như §6.2)
+3. Người mua chọn cap, expiry, voucherSigner; ký receiveWithAuthorization (nonce như §6.2)
+      chế độ Duyệt: người dùng duyệt trên trang localhost của SDK rồi ký trong MetaMask
 4. Facilitator gọi openWithAuthorization → phiên OPEN → trả về sessionId
 5. Mỗi request seq = 1, 2, ...:
    a. Người mua gửi request qua Verifier (relay) kèm header
          PAYMENT-SIGNATURE: Voucher(sessionId, seq, cumulativeAmount, requestHash) + chữ ký
-   b. Bên bán kiểm Voucher: chữ ký đúng người mua của phiên, seq tăng đúng 1,
+   b. Bên bán kiểm Voucher: chữ ký đúng voucherSigner của phiên (từ sự kiện SessionOpened), seq tăng đúng 1,
       cumulativeAmount = seq × giá và ≤ cap − sessionFee → không đạt thì trả 402 / từ chối
    c. Bên bán trả body + Delivery(sessionId, seq, requestHash, bodyHash, specHash)
    d. Verifier:

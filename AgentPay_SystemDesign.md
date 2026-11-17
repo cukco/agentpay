@@ -4,9 +4,11 @@
 > Tài liệu đi kèm: `AgentPay_VerificationSpec.md` (định dạng Spec, chữ ký, mã lỗi), `AgentPay_ThietKe.md` (điểm uy tín khởi đầu, nguyên tắc kiểm định), `reports/Xác minh kỹ thuật AgentPay.md` (nguồn của các số liệu kỹ thuật), `AgentPay_TomTat.docx` (ý tưởng ban đầu).
 > Ký hiệu: **[cần xác minh]** = giả định chưa kiểm tra · **D#** = quyết định đã chốt (§12) · **Q#** = câu hỏi kỹ thuật (§13) · **V#**, **S#** = lỗ hổng (§11).
 >
+> **Cập nhật 2026-11-17 (v0.4):** người mua có **hai chế độ** (§3.3, D37): *Tự động* (ví riêng của agent) và *Duyệt* (ví chính trong MetaMask, người duyệt mỗi phiên, agent chỉ cầm khóa tạm `voucherSigner`). Thêm `voucherSigner` vào tham số phiên, `nonce` và struct `Session`.
+>
 > **Cập nhật 2026-11-17 (v0.3.1):** đưa cách xử lý mọi lỗ hổng cần cho MVP vào thiết kế thành cơ chế cụ thể (§5, §6, §7) và kèm danh sách test (§11.0). Sửa thêm 4 lỗ của chính thiết kế: mạo danh `agentId` ở contract (V15), không đủ tiền trừ `sessionFee` (S11), bên bán đóng phiên sớm bằng checkpoint (S10), phiên kẹt ở CHALLENGED (S12). Quyết định mới D30–D36.
 >
-> **Thay đổi so với v0.2:** bỏ Policy Wallet (gói Secure) khỏi dự án, chỉ còn một đường mở phiên cho ví EOA; thêm mục "Cài đặt an toàn cho EOA" (§3.4); sắp xếp lại toàn bộ tài liệu, gộp thiết kế phiên (§14 cũ) vào phần chính; thống nhất tên `registerBuyer` và `maxPerSession`. Công nghệ và logic không đổi.
+> **Thay đổi so với v0.2:** bỏ Policy Wallet (gói Secure) khỏi dự án, chỉ còn một đường mở phiên cho ví EOA; thêm mục "Cài đặt an toàn cho EOA" (§3.5); sắp xếp lại toàn bộ tài liệu, gộp thiết kế phiên (§14 cũ) vào phần chính; thống nhất tên `registerBuyer` và `maxPerSession`. Công nghệ và logic không đổi.
 
 ## Mục lục
 
@@ -41,7 +43,7 @@ AI agent trả tiền cho API qua x402: trả trước, nhận dữ liệu sau. 
 
 1. **Ký quỹ theo phiên:** người mua khóa một khoản `cap` một lần cho một bên bán. Mỗi request chỉ là một chữ ký off-chain. Cả phiên chỉ tốn 2–3 giao dịch on-chain.
 2. **Không đạt thì không trả:** Verifier kiểm từng request theo Spec đã khóa on-chain lúc mở phiên. Bên bán chỉ nhận tiền các request PASS.
-3. **Hạn mức cho ví EOA:** luật chi tiêu nằm trong contract escrow, agent bị lừa cũng không vượt được, mà người dùng không phải đổi ví.
+3. **Hạn mức cho ví EOA:** luật chi tiêu nằm trong contract escrow, agent bị lừa cũng không vượt được, mà người dùng không phải đổi ví. Hai chế độ: agent tự chủ với ví riêng, hoặc người dùng giữ ví chính trong MetaMask và duyệt mỗi phiên một lần, agent chỉ cầm khóa tạm của phiên.
 4. **Uy tín ERC-8004:** mỗi phiên ghi một feedback lên registry ERC-8004 chính thức, dùng để lọc bên bán ở lần sau.
 
 Thông điệp khác biệt (D28): *"Kiểm định tự động bằng Spec khóa on-chain + thanh toán vi mô theo phiên + hạn mức cho EOA."*
@@ -70,7 +72,9 @@ Thông điệp khác biệt (D28): *"Kiểm định tự động bằng Spec kh�
 
 | Từ | Nghĩa |
 |---|---|
-| **Người mua (buyer)** | Agent trả tiền, dùng một ví **EOA** thường |
+| **Người mua (buyer)** | Ví **EOA** trả tiền của phiên: ví riêng của agent (chế độ Tự động) hoặc ví chính của người dùng (chế độ Duyệt) |
+| **Chế độ Tự động / Duyệt** | Hai cách dùng của người mua (§3.3). Tự động: agent tự ký mọi thứ bằng ví riêng. Duyệt: người bấm duyệt mở phiên trong MetaMask, agent chỉ ký Voucher bằng khóa tạm |
+| **`voucherSigner`** | Địa chỉ được ký Voucher của một phiên, chốt lúc mở phiên. Chế độ Tự động: chính ví agent. Chế độ Duyệt: **khóa tạm** SDK tạo riêng cho phiên |
 | **Chủ agent** | Người sở hữu agent. Đặt luật chi tiêu qua một ví **admin** riêng (ví dụ MetaMask), khác khóa của agent |
 | **Luật người mua** (`BuyerPolicy`) | Hạn mức của một EOA, lưu trong contract escrow: tối đa mỗi phiên, tối đa mỗi ngày, điểm tối thiểu của bên bán, danh sách bên bán được phép, nút dừng |
 | **Bên bán (seller)** | Dịch vụ thu tiền qua x402, có danh tính ERC-8004 (`agentId`) |
@@ -120,26 +124,45 @@ Thông điệp khác biệt (D28): *"Kiểm định tự động bằng Spec kh�
 
 ### 3.2 Cách người mua dùng AgentPay
 
-Chỉ có một đường: **ví EOA, mở phiên qua facilitator.**
+Chỉ có một đường on-chain: **ví EOA, mở phiên qua facilitator.**
 
-1. **Một lần:** script cài đặt dùng khóa EOA gọi `registerBuyer(admin, policy)`. Từ đó chỉ ví admin sửa được luật (§5.1.2).
-2. **Mở phiên:** người mua ký **một** chữ ký EIP-3009 `receiveWithAuthorization` cho `cap`. Facilitator gọi `openWithAuthorization`. Escrow kiểm luật người mua và kéo USDC vào trong cùng giao dịch.
-3. **Mỗi request:** người mua ký **Voucher** off-chain, gửi qua Verifier. Không có giao dịch on-chain.
+1. **Một lần:** gọi `registerBuyer(admin, policy)` bằng ví sẽ trả tiền. Từ đó chỉ ví admin sửa được luật (§5.1.2).
+2. **Mở phiên:** ví trả tiền ký **một** chữ ký EIP-3009 `receiveWithAuthorization` cho `cap`, trong đó chỉ định **`voucherSigner`**: khóa sẽ ký Voucher của phiên này. Facilitator gọi `openWithAuthorization`. Escrow kiểm luật người mua và kéo USDC vào trong cùng giao dịch.
+3. **Mỗi request:** `voucherSigner` ký **Voucher** off-chain, gửi qua Verifier. Không có giao dịch on-chain.
 4. **Đóng phiên:** Verifier nộp Voucher mới nhất + SessionVerdict. Keeper chốt và chia tiền.
 
 Người mua chỉ cần vài request thì SDK gợi ý trả bằng scheme `exact` thông thường, không qua AgentPay (D2).
 
-### 3.3 Vì sao chỉ dùng EOA
+### 3.3 Hai chế độ của người mua (D37)
+
+Hai chế độ khác nhau ở chỗ **ai ký mở phiên** và **ai ký Voucher**. Contract chỉ có một luồng; chế độ chỉ là cách Buyer SDK điền `voucherSigner`.
+
+| | **Chế độ Tự động** (agent tự chủ) | **Chế độ Duyệt** (người duyệt mỗi phiên) |
+|---|---|---|
+| Ví trả tiền | **Ví riêng của agent** (EOA mới). Chủ chuyển ít USDC từ ví chính sang | **Ví chính của người dùng** (MetaMask, kết nối qua trình duyệt hoặc WalletConnect). Không chuyển tiền đi đâu |
+| Ai ký mở phiên | Khóa ví agent, nằm trong MCP server, tự ký | **Người bấm duyệt trong MetaMask**, mỗi phiên một lần |
+| `voucherSigner` | Chính ví agent | **Khóa tạm** do SDK tạo cho riêng phiên đó, chỉ nằm trong bộ nhớ, hết phiên thì bỏ |
+| Agent cầm khóa gì | Khóa ví agent (tiêu được mọi thứ trong ví đó) | Chỉ khóa tạm (chỉ ký được Voucher trong phiên, chỉ trả cho đúng bên bán của phiên) |
+| Lộ khóa thì mất tối đa | Số dư trong ví agent | `cap − sessionFee` của một phiên, và chỉ cho các request PASS |
+| Cần AVAX | Không (facilitator trả gas mở phiên); `registerBuyer` cần chút AVAX một lần | Như bên trái |
+| Hợp với | Agent chạy 24/7, không có người trông | Agent làm theo lần ("viết báo cáo này đi"), người dùng muốn giữ ví chính trong MetaMask |
+| Luật người mua (`registerBuyer`) | **Bắt buộc** (lớp chặn duy nhất khi agent bị lừa) | **Khuyến nghị** (người đã duyệt từng phiên, luật là lớp thứ hai) |
+
+**Trang duyệt (chế độ Duyệt).** Khi cần mở phiên, Buyer SDK mở một trang trên máy người dùng (`localhost`, do SDK phục vụ). Trang hiện rõ: bên bán (tên, `agentId`, điểm uy tín, tên miền), giá mỗi request, `cap`, `expiry`, tóm tắt Spec, Verifier. Người dùng bấm "Duyệt" thì MetaMask hiện chữ ký EIP-3009 (người nhận = Escrow AgentPay, số tiền = `cap`). Lưu ý MetaMask chỉ hiện "trả $5 cho Escrow", không hiện bên bán vì bên bán nằm trong `nonce` đã băm; vì vậy trang duyệt phải hiện tham số đã giải mã, và luật người mua vẫn chặn bên bán không đạt (V-BLIND).
+
+### 3.4 Vì sao chỉ dùng EOA
 
 - Phần lớn agent hiện dùng ví EOA. Bắt đổi sang ví hợp đồng sẽ chặn đường tiếp cận người dùng.
 - Luật người mua nằm trong Escrow nên vẫn có hạn mức **bắt buộc** trên chain cho mọi khoản trả qua AgentPay, mà không phải đổi ví.
 - Policy Wallet (ví hợp đồng giữ tiền) đã bỏ khỏi dự án (D1, 2026-11-17) để dồn thời gian cho phần lõi. Hỗ trợ smart account nằm trong lộ trình (Phụ lục B).
 
-**Giới hạn phải nói rõ:** ví EOA không có code, ai giữ khóa thì ký được mọi giao dịch. Luật người mua chỉ chặn tiền **đi qua AgentPay**. Kẻ có khóa EOA, hoặc agent có sẵn công cụ chuyển tiền tự do, vẫn `transfer` USDC thẳng đi nơi khác được. Luật của AgentPay **chống agent bị lừa khi trả qua AgentPay, không chống mất khóa**. Phần còn lại được giảm bằng cách cài đặt ở §3.4.
+**Giới hạn phải nói rõ:** ví EOA không có code, ai giữ khóa thì ký được mọi giao dịch. Luật người mua chỉ chặn tiền **đi qua AgentPay**.
+- **Chế độ Tự động:** kẻ có khóa ví agent, hoặc agent có sẵn công cụ chuyển tiền tự do, vẫn `transfer` USDC thẳng đi nơi khác được. Luật của AgentPay **chống agent bị lừa khi trả qua AgentPay, không chống mất khóa**. Phần còn lại được giảm bằng cách cài đặt ở §3.5.
+- **Chế độ Duyệt:** agent **không bao giờ cầm khóa ví chính**, nên không `transfer` thẳng được. Đây là cách AgentPay lấp điểm yếu trên mà không cần ví hợp đồng. Đánh đổi: mỗi phiên cần một lần người bấm duyệt.
 
-### 3.4 Cài đặt an toàn cho EOA
+### 3.5 Cài đặt an toàn cho chế độ Tự động
 
-Khuyến nghị cho người dùng, ghi trong README của Buyer SDK. Đây là cách cài đặt, blockchain không ép được.
+Khuyến nghị cho người dùng, ghi trong README của Buyer SDK. Đây là cách cài đặt, blockchain không ép được. Chế độ Duyệt không cần các bước này vì agent không cầm khóa ví.
 
 | # | Khuyến nghị | Chống được |
 |---|---|---|
@@ -147,7 +170,7 @@ Khuyến nghị cho người dùng, ghi trong README của Buyer SDK. Đây là 
 | 2 | **Agent không cầm khóa.** Khóa EOA nằm trong tiến trình MCP server của AgentPay (hoặc dịch vụ ký riêng). Agent chỉ gọi tool, không đọc được file khóa, không chạy được script ký | Agent có quyền chạy code tự viết script ký giao dịch |
 | 3 | **Chỉ để ít tiền trong ví agent.** Chủ giữ tiền ở ví riêng, nạp dần cho ví agent (bằng tay hoặc script) | Lộ khóa: mất tối đa số dư nhỏ trong ví |
 
-Khi thuyết trình: *"AgentPay kiểm soát mọi khoản trả qua x402. Để giới hạn cả ví: chỉ cấp tool AgentPay cho agent, không để agent cầm khóa, chỉ để ít tiền trong ví. Smart account có hạn mức nằm trong lộ trình."*
+Khi thuyết trình: *"AgentPay kiểm soát mọi khoản trả qua x402. Muốn agent không bao giờ cầm khóa ví chính thì dùng chế độ Duyệt: bấm duyệt một lần mỗi phiên trong MetaMask, agent chỉ có khóa tạm của phiên đó. Agent chạy tự động 24/7 thì dùng ví riêng có ít tiền, chỉ cấp tool AgentPay. Smart account có hạn mức nằm trong lộ trình."*
 
 ---
 
@@ -169,7 +192,7 @@ Mô hình này bám theo scheme `batch-settlement` của x402 (nạp một lần
 Domain có `chainId` và `verifyingContract`. Định dạng chi tiết và cách băm ở Spec §5–6.
 
 ```
-Voucher(                    // khóa EOA của người mua ký, gửi kèm mỗi request
+Voucher(                    // voucherSigner của phiên ký, gửi kèm mỗi request
   uint256 sessionId,
   uint32  seq,              // tăng đúng 1, bắt đầu từ 1
   uint128 cumulativeAmount, // = seq × pricePerRequest, ≤ cap − sessionFee
@@ -208,7 +231,7 @@ SessionVerdict(             // Verifier ký khi đóng phiên (và bản tạm m
 
 **Nonce mở phiên** (ràng buộc chữ ký EIP-3009 với đúng tham số phiên):
 ```
-nonce = keccak256(abi.encode(seller, sellerAgentId, verifier, specHash, cap,
+nonce = keccak256(abi.encode(seller, sellerAgentId, verifier, voucherSigner, specHash, cap,
                              pricePerRequest, expiry, deliveryDeadlineSec, challengeWindowSec, salt))
 ```
 
@@ -217,6 +240,7 @@ nonce = keccak256(abi.encode(seller, sellerAgentId, verifier, specHash, cap,
 - Bên bán không bao giờ nhận quá số người mua đã ký trong Voucher, kể cả khi Verifier gian lận: `passedAmount ≤ cumulativeAmount ≤ cap − sessionFee`.
 - Phần trừ `sessionFee` luôn đủ: tiền dùng được trong phiên là `cap − sessionFee`, nên kể cả khi mọi request PASS, phần hoàn của người mua vẫn ≥ 0 (§5.1.5).
 - Tổng tiền ra = `cap` (bên bán + người mua + phí). Không có tiền kẹt lại.
+- Chỉ `voucherSigner` của phiên ký được Voucher. `voucherSigner` nằm trong `nonce` mà ví trả tiền đã ký, nên không ai thay được.
 - `sellerAgentId` luôn được ràng buộc với ví `seller` lúc mở phiên (§5.1.2), nên feedback uy tín không bao giờ ghi nhầm sang agent khác.
 - Uy tín chỉ đổi khi có SessionVerdict ký số (hoặc bằng chứng equivocation).
 - Verifier được chốt theo từng phiên lúc mở. Admin đổi Verifier mặc định không ảnh hưởng phiên cũ.
@@ -241,8 +265,8 @@ Người mua ký Voucher **trước** khi nhận dữ liệu (bên bán yên tâ
 
 | Hàm | Ai gọi | Làm gì |
 |---|---|---|
-| `openWithAuthorization(params, salt, auth, scoreAtt)` | Facilitator | Theo thứ tự: (1) hệ thống không `pause`; (2) tính lại `nonce` (§4.2), khớp `auth.nonce`; (3) `auth.validBefore ≤ now + MAX_AUTH_TTL` (10 phút, V9); (4) `params.verifier` ACTIVE (không thì revert `UnknownVerifier`) và `inFlight + cap ≤ maxInFlight`; (5) `cap` trong [$0,50; $20] và `cap > sessionFee`; `expiry ≤ now + 24 giờ`; (6) **ràng buộc bên bán** bằng `scoreAtt` (§5.1.2, luôn bắt buộc); (7) luật người mua với `cap`; (8) `USDC.receiveWithAuthorization(cap)`; (9) chốt `sessionFee`, `feeBps` hiện hành vào phiên; tạo phiên OPEN, `inFlight += cap` |
-| `closeSession(sessionId, voucher, buyerSig, verdict, verifierSig)` | Verifier của phiên; bên bán chỉ khi `now ≥ expiry` | Kiểm chữ ký người mua và Verifier; Verifier chưa bị thu hồi; `verdict.specHash == session.specHash`; `verdict.lastSeq == voucher.seq`; `passedAmount ≤ cumulativeAmount ≤ cap − sessionFee`; `now ≤ expiry + VERDICT_GRACE` (không thì revert `VerdictTooLate`). Người gọi không phải Verifier mà `now < expiry` → revert `TooEarly` (S10). `challengeWindow = 0` thì chốt luôn, không thì sang CLOSING |
+| `openWithAuthorization(params, salt, auth, scoreAtt)` | Facilitator | Theo thứ tự: (1) hệ thống không `pause`; (2) tính lại `nonce` (§4.2), khớp `auth.nonce`; (3) `auth.validBefore ≤ now + MAX_AUTH_TTL` (10 phút, V9); (4) `params.verifier` ACTIVE (không thì revert `UnknownVerifier`) và `inFlight + cap ≤ maxInFlight`; (5) `cap` trong [$0,50; $20] và `cap > sessionFee`; `expiry ≤ now + 24 giờ`; (6) **ràng buộc bên bán** bằng `scoreAtt` (§5.1.2, luôn bắt buộc); (7) luật người mua với `cap`; (8) `USDC.receiveWithAuthorization(cap)`; (9) chốt `sessionFee`, `feeBps` hiện hành và `voucherSigner` (≠ 0) vào phiên; tạo phiên OPEN, `inFlight += cap` |
+| `closeSession(sessionId, voucher, buyerSig, verdict, verifierSig)` | Verifier của phiên; bên bán chỉ khi `now ≥ expiry` | Kiểm chữ ký Voucher của `session.voucherSigner` và chữ ký Verifier; Verifier chưa bị thu hồi; `verdict.specHash == session.specHash`; `verdict.lastSeq == voucher.seq`; `passedAmount ≤ cumulativeAmount ≤ cap − sessionFee`; `now ≤ expiry + VERDICT_GRACE` (không thì revert `VerdictTooLate`). Người gọi không phải Verifier mà `now < expiry` → revert `TooEarly` (S10). `challengeWindow = 0` thì chốt luôn, không thì sang CLOSING |
 | `closeEmpty(sessionId, verdict, verifierSig)` | Bất kỳ ai | Verdict ký với `lastSeq = 0` → hoàn toàn bộ, không thu phí, không đổi uy tín. Dùng khi người mua bỏ đi trước request đầu tiên (V9) |
 | `challenge(sessionId, reasonCode, bondAuth)` | Chỉ người mua hoặc bên bán của phiên | Trong khoảng chờ; cọc trả bằng EIP-3009 `receiveWithAuthorization` (`bondAuth.from` phải là người mua hoặc bên bán), mức cọc ở §9.5 → CHALLENGED, `resolveDeadline = now + RESOLVE_TIMEOUT` (24 giờ) |
 | `resolveChallenge(sessionId, passedAmount)` | Arbiter (MVP: nhóm, D4) | Trước `resolveDeadline`. `passedAmount` mới ≤ `cumulativeAmount`. Xử lý cọc (§6.8) → SETTLED, chia tiền như `finalize` |
@@ -262,7 +286,7 @@ Mọi đường kết thúc phiên (SETTLED, REFUNDED) đều trừ `inFlightByV
 | Lớp | Ở đâu | Kiểm gì | Bắt buộc được không |
 |---|---|---|---|
 | 1. Mềm | Buyer SDK / MCP, **trước khi ký** | Mọi luật | Không: agent không dùng SDK là bỏ qua được |
-| 2. Cứng | `openWithAuthorization`, **trong cùng giao dịch** | Luật của `from`, áp lên `cap` của phiên | Có, nhưng chỉ cho tiền đi qua AgentPay (§3.3) |
+| 2. Cứng | `openWithAuthorization`, **trong cùng giao dịch** | Luật của `from`, áp lên `cap` của phiên | Có, nhưng chỉ cho tiền đi qua AgentPay (§3.4) |
 
 `from` không giả được: USDC chỉ chấp nhận chữ ký EIP-3009 của chính `from`, và Escrow đọc luật của đúng `from` đó.
 
@@ -384,7 +408,7 @@ Phân loại "siết / nới" phải đúng cho **từng trường**, không th�
 ### 5.3 Verifier (off-chain)
 
 - **Relay** (D18): `POST /v1/sessions/{sessionId}/requests` nhận request + Voucher của người mua, chuyển cho bên bán, nhận body + Delivery, kiểm định, trả về body + Receipt cho người mua và Receipt cho bên bán. Vì đứng giữa nên Verifier luôn có Voucher mới nhất và thấy mọi bản Delivery.
-- **Mỗi request:** kiểm Voucher (đúng người mua, `seq`, cộng dồn ≤ `cap − sessionFee`), kiểm chữ ký Delivery, kiểm `deliveryDeadlineSec` (tính từ lúc nhận Voucher, D17), chạy các kiểm tra trong Spec, ký Receipt.
+- **Mỗi request:** kiểm Voucher (đúng `voucherSigner` của phiên, `seq`, cộng dồn ≤ `cap − sessionFee`), kiểm chữ ký Delivery, kiểm `deliveryDeadlineSec` (tính từ lúc nhận Voucher, D17), chạy các kiểm tra trong Spec, ký Receipt.
 - Bên bán không giao trong hạn → Receipt **FAIL, mã `LATE`, `bodyHash = 0`**, request đó không tính tiền.
 - **Đóng phiên:** 3 FAIL liên tiếp, người mua báo dừng, hết `cap` hoặc hết `expiry` → ký SessionVerdict, gọi `closeSession` (Verifier trả gas).
 - **Bắt buộc đóng mọi phiên trước `expiry + VERDICT_GRACE`** (10 phút, D10). Theo dõi mọi sự kiện `SessionOpened`, cảnh báo khi sắp trễ hạn.
@@ -439,7 +463,7 @@ Phân loại "siết / nới" phải đúng cho **từng trường**, không th�
 
 - Tạo phản hồi 402 scheme `agentpay-session` có `extensions.agentpay` (thông số phiên + Spec, Spec §2).
 - Mở phiên: chuyển chữ ký EIP-3009 cho facilitator `/settle`. Đọc thông số phiên một lần rồi lưu lại.
-- **Mỗi request: kiểm Voucher** trước khi làm việc: đúng chữ ký người mua của phiên, `seq` tăng đúng 1, `cumulativeAmount = seq × giá` và ≤ `cap − sessionFee`, phiên chưa hết hạn. Không đạt → từ chối. **Đây là phần thêm việc nhiều nhất** so với PayCrow.
+- **Mỗi request: kiểm Voucher** trước khi làm việc: đúng chữ ký `voucherSigner` của phiên (đọc từ sự kiện `SessionOpened`), `seq` tăng đúng 1, `cumulativeAmount = seq × giá` và ≤ `cap − sessionFee`, phiên chưa hết hạn. Không đạt → từ chối. **Đây là phần thêm việc nhiều nhất** so với PayCrow.
 - Trả body kèm chữ ký Delivery.
 - Lưu Voucher mới nhất, Receipt và checkpoint SessionVerdict; tự gọi `closeSession` được nếu Verifier không đóng.
 
@@ -452,7 +476,11 @@ Phân loại "siết / nới" phải đúng cho **từng trường**, không th�
 - **Tự kiểm lại:** chạy lại các kiểm tra của Spec trên body nhận được. Mình thấy FAIL mà Receipt ghi PASS → dừng phiên, lưu bằng chứng, khiếu nại trong khoảng chờ (V1).
 - Theo dõi SessionVerdict trên chain, đối chiếu với các Receipt đã lưu.
 - Đóng phiên khi xong việc (báo cho Verifier), không để tiền bị khóa tới hết `expiry`.
-- Giữ khóa EOA **bên trong** tiến trình MCP server; chỉ cung cấp tool của AgentPay cho agent (§3.4). Cung cấp MCP tools cho Claude và AgentKit (giữ ưu điểm của PayCrow).
+- **Chế độ** cấu hình bằng `mode: "auto" | "approve"` (§3.3):
+  - `auto`: giữ khóa ví agent **bên trong** tiến trình MCP server; `voucherSigner` = ví agent; chỉ cung cấp tool của AgentPay cho agent (§3.5).
+  - `approve`: không giữ khóa ví nào. Mỗi phiên: tạo khóa tạm ngẫu nhiên **trong bộ nhớ** (không ghi ra đĩa, không đưa cho agent), mở trang duyệt `localhost`, nhận chữ ký EIP-3009 từ MetaMask (EIP-1193 hoặc WalletConnect), rồi ký Voucher bằng khóa tạm. Hết phiên thì xóa khóa tạm. Người dùng từ chối hoặc 5 phút không duyệt → báo lỗi cho agent, không mở phiên.
+  - Trang duyệt hiện tham số đã giải mã từ `nonce` (bên bán, `agentId`, điểm, tên miền, giá, `cap`, `expiry`, Verifier, tóm tắt Spec) và tự tính lại `nonce` để đối chiếu với thứ MetaMask sắp ký (V-BLIND).
+- Cung cấp MCP tools cho Claude và AgentKit (giữ ưu điểm của PayCrow).
 
 ### 5.7 Keeper bot
 
@@ -483,10 +511,16 @@ Không cần cấp quyền feedback cho Escrow: ERC-8004 v2.0.0 đã bỏ `feedb
 ### 6.2 Chuẩn bị ví người mua
 
 ```
-1. Script cài đặt (không phải agent) dùng khóa EOA gọi registerBuyer(admin, policy)   ← bắt buộc
+Chế độ Tự động:
+1. Tạo một EOA mới cho agent; khóa đặt trong MCP server của AgentPay
+2. Script cài đặt (không phải agent) dùng khóa đó gọi registerBuyer(admin, policy)   ← bắt buộc
    (không đăng ký thì contract chỉ chặn cap > $20, không có minScore / dailyCap)
-2. EOA có sẵn USDC; không cần nạp đi đâu (khuyến nghị: chỉ để ít tiền, §3.4)
-3. Khóa EOA đặt trong MCP server của AgentPay; agent chỉ được cấp tool AgentPay
+3. Chủ chuyển ít USDC từ ví chính sang ví agent (§3.5); agent chỉ được cấp tool AgentPay
+
+Chế độ Duyệt:
+1. Cài Buyer SDK / MCP server với mode = "approve"; không cần tạo ví mới
+2. (Khuyến nghị) kết nối MetaMask ở dashboard, gọi registerBuyer(admin, policy) cho ví chính
+3. USDC vẫn nằm trong ví chính; không chuyển đi đâu
 ```
 
 ### 6.3 Mở phiên
@@ -496,7 +530,8 @@ Buyer               Seller+SDK          Facilitator          Escrow (chain)
   │── GET /price ──────►│                    │                     │
   │◄── 402 agentpay-session + spec ──│       │                     │
   │ kiểm spec + Verifier ACTIVE + điểm bên bán; chọn cap ($1), expiry (1 giờ)
-  │ ký receiveWithAuthorization(to = Escrow, value = cap, nonce = hash(params, salt))
+  │ Tự động: ví agent ký luôn │ Duyệt: trang duyệt → người bấm → MetaMask ký
+  │ receiveWithAuthorization(to = Escrow, value = cap, nonce = hash(params + voucherSigner, salt))
   │── PAYMENT-SIGNATURE ►│── /settle ───────►│── openWithAuthorization ►│ kiểm luật người mua,
   │                      │                    │                     │ kéo USDC → OPEN
   │◄──────────── sessionId ───────────────────│                     │
@@ -566,15 +601,21 @@ Verifier hoặc người mua có 2 chữ ký Delivery của bên bán cho cùng 
 → proveEquivocation() → REFUNDED ngay (hoàn toàn bộ cap), feedback −100, không cần Arbiter
 ```
 
-### 6.10 Lộ khóa EOA của agent
+### 6.10 Lộ khóa của agent
 
 ```
+Chế độ Duyệt: kẻ gian chỉ có khóa tạm của phiên đang mở
+  → ký thêm Voucher, nhưng chỉ trả cho đúng bên bán của phiên, chỉ request PASS mới mất tiền
+  → mất tối đa cap − sessionFee của phiên đó; không mở được phiên mới (cần MetaMask duyệt);
+    không đụng được ví chính
+
+Chế độ Tự động:
 Admin thấy cảnh báo → pause() luật người mua (qua dashboard) → không mở được phiên mới qua AgentPay
 Thiệt hại qua AgentPay tối đa = tiền trong các phiên đang mở
                                 (chỉ trả cho đúng bên bán của phiên, chỉ request PASS)
                               + phần hạn mức ngày còn lại tới lúc pause
 ```
-Không chặn được kẻ gian `transfer` USDC thẳng khỏi EOA (§3.3). Thiệt hại phần này giới hạn bởi số dư trong ví (§3.4, khuyến nghị 3).
+Chế độ Tự động không chặn được kẻ gian `transfer` USDC thẳng khỏi ví agent (§3.4). Thiệt hại phần này giới hạn bởi số dư trong ví (§3.5, khuyến nghị 3).
 
 ### 6.11 Cập nhật điểm uy tín
 
@@ -628,7 +669,8 @@ Probe chạy định kỳ → cập nhật phần tham khảo
 
 ```solidity
 struct Session {
-    address buyer;              // EOA của người mua
+    address buyer;              // EOA trả tiền (ví agent hoặc ví chính)
+    address voucherSigner;      // khóa được ký Voucher của phiên (chốt lúc mở)
     address seller;
     uint256 sellerAgentId;
     address verifier;           // chốt theo từng phiên
@@ -665,7 +707,7 @@ Tối ưu sau: chỉ lưu mã băm của phần tham số không đổi, giảm 
 
 | Bảng | Trường chính | Thuộc |
 |---|---|---|
-| `sessions` | sessionId, buyer, seller, cap, expiry, trạng thái, Voucher mới nhất | Verifier |
+| `sessions` | sessionId, buyer, voucherSigner, seller, cap, expiry, trạng thái, Voucher mới nhất | Verifier |
 | `requests` | sessionId, seq, requestHash, voucherSig, bodyHash, body (mã hóa), deliverySig, receivedAt | Verifier |
 | `receipts` | sessionId, seq, outcome, reasonCode, amount, receivedAt, evidenceHash, oracle (feed, roundId, answer, updatedAt), sig | Verifier (gửi cho cả hai bên) |
 | `session_verdicts` | sessionId, bản tạm/bản cuối, passedAmount, receiptsRoot, sig, txHash | Verifier |
@@ -745,7 +787,7 @@ Chia cho N request: 100 request → khoảng 5k gas/request; 1.000 request → k
 | **Admin contract** | Đổi phí, Verifier mặc định, arbiter (nên có timelock) | Đổi Verifier của phiên đã mở |
 | **Bên bán** | Đặt Spec lỏng, giao dữ liệu "đúng định dạng nhưng vô dụng" | Nhận tiền cho request FAIL; nhận quá số người mua đã ký; chối dữ liệu đã ký |
 | **Người mua** | Khiếu nại bừa (mất cọc); dùng dữ liệu dù FAIL | Đòi hoàn tiền khi PASS; giả dữ liệu xấu |
-| **Agent của người mua** | Bị lừa chuyển tiền thẳng nếu có tool `transfer` hoặc cầm khóa (§3.3) | Mở phiên vượt luật người mua; tự nới luật |
+| **Agent của người mua** | Chế độ Tự động: bị lừa chuyển tiền thẳng nếu có tool `transfer` hoặc cầm khóa (§3.4). Chế độ Duyệt: chỉ ký thêm Voucher trong phiên đã được duyệt | Mở phiên vượt luật người mua; tự nới luật; ở chế độ Duyệt: mở phiên không có người duyệt, đụng tới ví chính |
 
 **Nói thẳng khi thuyết trình:** MVP vẫn tin vào nhóm ở ba vai trò Verifier, Arbiter và Scorer. Điểm khác so với "trả tiền thẳng" là các vai trò này **bị giới hạn bởi contract**: có trần tiền, luật được chốt trước, có bằng chứng ký số. Ngoài ra đã có lộ trình phi tập trung hóa dần (Phụ lục B).
 
@@ -771,6 +813,7 @@ Mức độ: 🔴 nghiêm trọng · 🟠 cao · 🟡 trung bình · ⚪ thấp.
 | V18 | §5.1.2 token bucket | Tiêu hết hạn mức lúc 23:59, thử lại 00:01 → revert; sau 12 giờ hồi đúng một nửa |
 | V19 | §5.1.1 `finalize`, `withdraw(to)` | Mock USDC chặn ví bên bán → `finalize` không revert, tiền vào `withdrawable`; `withdraw(to)` về ví khác thành công |
 | V21, S3 | §4.2 | Voucher / Verdict của phiên khác, chain khác, contract khác → revert |
+| V-TEMP | §4.3, §5.1.1 | Voucher ký bằng khóa khác `voucherSigner` (kể cả khóa ví trả tiền khi đang dùng khóa tạm) → revert; đổi `voucherSigner` trong tham số → `nonce` không khớp → revert; `voucherSigner = 0` → revert |
 | V26 | §5.1.4, §5.1.5 | Đặt phí vượt `MAX_SESSION_FEE` / `MAX_FEE_BPS` → revert; đổi phí không ảnh hưởng phiên đang mở |
 | V-ADM | §5.1.2 hàm quản lý | Nới luật / `unpause` / thêm bên bán / `setAdmin` trước 24 giờ → revert; siết thì có hiệu lực ngay; `...BySig` dùng lại chữ ký → revert |
 | V-ID, S2, S4 | §5.1.1 `closeSession` | `lastSeq ≠ voucher.seq` → revert; `cumulativeAmount > cap − sessionFee` → revert; `passedAmount > cumulativeAmount` → revert |
@@ -793,7 +836,9 @@ Mức độ: 🔴 nghiêm trọng · 🟠 cao · 🟡 trung bình · ⚪ thấp.
 | V24 | §5.3 giới hạn tài nguyên | Body 2 MB → cắt, FAIL `TOO_LARGE`; regex gây ReDoS chạy RE2 không treo; kiểm tra quá 500 ms → INCONCLUSIVE |
 | V-TIME | §4.2 Receipt | Kiểm định lại một request cũ bằng `receivedAt` + `evidenceHash` → cùng kết quả |
 | S5 | §5.5, §6.6 | Tắt Verifier giữa phiên → bên bán nộp checkpoint sau `expiry`, nhận đúng tiền các request PASS tới checkpoint |
-| V-TOOL | §3.4 | README có mục cài đặt an toàn; MCP server không lộ khóa qua tool nào |
+| V-TOOL | §3.5 | README có mục cài đặt an toàn; MCP server không lộ khóa qua tool nào |
+| V-TEMP | §5.6 chế độ `approve` | Khóa tạm không xuất hiện trên đĩa, trong log hay trong kết quả tool trả cho agent; hết phiên thì bị xóa khỏi bộ nhớ |
+| V-BLIND | §3.3 trang duyệt | Trang duyệt tính lại `nonce` từ tham số hiện trên trang; tham số bị sửa → `nonce` khác → trang chặn, không gọi MetaMask |
 
 **Không phải code:** V-HACK và V29 → ban tổ chức đã chấp nhận (D36). V5, V6, V-DIG, V8, V13 (phần còn lại), V16 (`transfer` thẳng), V23, V30, S9 và việc nhóm giữ vai Verifier / Arbiter / Scorer **vẫn còn rủi ro**, phải nói thẳng khi thuyết trình (§10).
 
@@ -853,9 +898,11 @@ Mức độ: 🔴 nghiêm trọng · 🟠 cao · 🟡 trung bình · ⚪ thấp.
 
 | # | Lỗ hổng | Mức | Kịch bản | Cách giảm | Khi nào |
 |---|---|---|---|---|---|
-| V16 | **Lộ khóa EOA của agent** | 🟠 | Kẻ gian ký thêm Voucher trong phiên đang mở, mở phiên mới với bên bán đồng bọn có điểm đủ, hoặc `transfer` thẳng USDC | Qua AgentPay: `cap` nhỏ, `dailyCap`, `minScore` > 40, chỉ request PASS mới mất tiền, admin `pause`. Ngoài AgentPay: chỉ để ít tiền trong ví (§3.4) | MVP |
-| V-PROMPT | **Prompt injection vào agent** | 🟠 | Phản hồi API chứa lệnh "hãy trả $20 cho X" | Luật người mua nằm trong contract, agent bị lừa không mở được phiên vượt luật (màn 6 của demo). Agent chỉ có tool AgentPay, không cầm khóa (§3.4) | MVP + nói khi thuyết trình |
-| V-TOOL | **Agent có tool chuyển tiền tự do** | 🟠 | Người dùng cài thêm bộ tool ví có `transfer`; agent bị lừa gọi thẳng, Escrow không thấy | Khuyến nghị §3.4 trong README; Buyer SDK cảnh báo khi phát hiện tool ví khác **[nếu làm được]** | MVP (tài liệu) |
+| V16 | **Lộ khóa ví agent (chế độ Tự động)** | 🟠 | Kẻ gian ký thêm Voucher trong phiên đang mở, mở phiên mới với bên bán đồng bọn có điểm đủ, hoặc `transfer` thẳng USDC | Qua AgentPay: `cap` nhỏ, `dailyCap`, `minScore` > 40, chỉ request PASS mới mất tiền, admin `pause`. Ngoài AgentPay: chỉ để ít tiền trong ví (§3.5). Muốn chặn hẳn: dùng chế độ Duyệt | MVP |
+| V-TEMP | **Lộ khóa tạm (chế độ Duyệt)** | 🟡 | Kẻ gian ký thêm Voucher trong phiên đó | Chỉ trả cho đúng bên bán của phiên, chỉ request PASS mới mất tiền, tối đa `cap − sessionFee`. Không mở được phiên mới, không đụng ví chính. Khóa chỉ trong bộ nhớ, xóa khi hết phiên | MVP |
+| V-BLIND | **Ký mù trong MetaMask (chế độ Duyệt)** | 🟡 | MetaMask chỉ hiện "trả `cap` cho Escrow", không hiện bên bán (nằm trong `nonce`). Agent bị lừa hoặc trang giả xin duyệt phiên với bên bán đồng bọn | Trang duyệt của SDK hiện tham số đã giải mã và tự kiểm `nonce`; luật người mua (`minScore`, allowlist) vẫn chặn bên bán không đạt; mất tối đa `cap`, chỉ cho request PASS. Sau MVP: EIP-712 riêng của AgentPay để MetaMask hiện đủ tham số | MVP |
+| V-PROMPT | **Prompt injection vào agent** | 🟠 | Phản hồi API chứa lệnh "hãy trả $20 cho X" | Luật người mua nằm trong contract, agent bị lừa không mở được phiên vượt luật (màn 6 của demo). Agent chỉ có tool AgentPay, không cầm khóa (§3.5) | MVP + nói khi thuyết trình |
+| V-TOOL | **Agent có tool chuyển tiền tự do** | 🟠 | Người dùng cài thêm bộ tool ví có `transfer`; agent bị lừa gọi thẳng, Escrow không thấy | Khuyến nghị §3.5 trong README; Buyer SDK cảnh báo khi phát hiện tool ví khác **[nếu làm được]** | MVP (tài liệu) |
 | V18 | **Ranh giới ngày** | ⚪ | Tiêu 23:59 và 00:01 → gấp đôi hạn mức | Token bucket 24 giờ | MVP |
 | V-ADM | **Lộ khóa admin của người mua** | 🟡 | Kẻ gian nới luật | Nới luật chờ 24 giờ, dashboard cảnh báo khi có `proposeLoosen`; siết luật có hiệu lực ngay | MVP |
 
@@ -881,7 +928,7 @@ V17 (ERC-1271) và V-OWN (mất khóa owner của Policy Wallet) đã bỏ cùng
 **A. Phạm vi MVP**
 | # | Quyết định |
 |---|---|
-| D1 | **Bỏ Policy Wallet** khỏi dự án (2026-11-17). Chỉ hỗ trợ ví EOA với luật người mua trong Escrow; kèm hướng dẫn cài đặt an toàn (§3.4). Smart account để lộ trình |
+| D1 | **Bỏ Policy Wallet** khỏi dự án (2026-11-17). Chỉ hỗ trợ ví EOA với luật người mua trong Escrow; kèm hướng dẫn cài đặt an toàn (§3.5). Smart account để lộ trình |
 | D2 | **Không** có đường trả thẳng qua AgentPay. Phiên quá nhỏ thì SDK gợi ý dùng scheme `exact` thông thường |
 | D3 | Facilitator: sửa `packages/x402-bridge` của PayCrow (TypeScript), thêm scheme `agentpay-session` |
 | D4 | Khiếu nại: có hàm `challenge` / `resolveChallenge`, nhóm tự làm Arbiter, tiền cọc chỉ mang tính minh họa |
@@ -941,6 +988,7 @@ V17 (ERC-1271) và V-OWN (mất khóa owner của Policy Wallet) đã bỏ cùng
 | D34 | Khiếu nại: cọc `max(10% số tiền tranh chấp, $0,10)` trả bằng EIP-3009; Arbiter có **24 giờ**, quá hạn thì `expireChallenge` hoàn người mua (thay Q12, Q13) |
 | D35 | Giới hạn Verifier: body ≤ 1 MB, schema ≤ 8 KB, RE2, 500 ms mỗi kiểm tra, 10 request/giây mỗi phiên, 20 phiên OPEN mỗi người mua; oracle cũ hoặc RPC lỗi → INCONCLUSIVE |
 | D36 | Ban tổ chức đã chấp nhận (2026-11-17): dùng lại code PayCrow (MIT, ghi nguồn) và việc nhóm làm Arbiter trong MVP (thay Q-HACK) |
+| D37 | **Hai chế độ người mua** (2026-11-17): *Tự động* (ví riêng của agent, `voucherSigner` = ví agent) và *Duyệt* (ví chính trong MetaMask, người duyệt mỗi phiên, `voucherSigner` = khóa tạm). Cả hai cùng một contract, chỉ khác cách SDK điền `voucherSigner` (§3.3) |
 
 Các câu hỏi cũ đã được thay bằng quyết định: Q9 → D1, Q10 → D17, Q11 → D15, Q14 → D18, Q15 → D9, Q16 → D23, Q17 → D25, Q18 → D26, Q19 → D14, Q20 → trường `requestHash` trong Voucher, Q21 → D27, Q23 → D28, Q24 → ký quỹ theo phiên + D13, Q26 → D16, Q27 → D13, Q12 và Q13 → D34.
 
@@ -990,7 +1038,8 @@ Chi tiết và nguồn: `reports/Xác minh kỹ thuật AgentPay.md`.
 - ERC-8004 Identity + Reputation **có sẵn** trên Fuji; Escrow ghi một feedback mỗi phiên.
 - 1 agent bán giá AVAX (có chế độ "trả lỗi"), 1 agent mua.
 - Dashboard: dòng thời gian phiên, bộ đếm PASS/FAIL, điểm uy tín, nút dừng luật người mua.
-- README Buyer SDK có mục "Cài đặt an toàn cho EOA" (§3.4).
+- Buyer SDK / MCP có **cả hai chế độ** (§3.3): `auto` và `approve`, kèm trang duyệt `localhost` kết nối MetaMask.
+- README Buyer SDK có mục "Cài đặt an toàn cho chế độ Tự động" (§3.5) và hướng dẫn chọn chế độ.
 
 ### 14.2 Nên có
 
@@ -1007,8 +1056,8 @@ Xem Phụ lục B.
 | Tuần | Ngày | Việc |
 |---|---|---|
 | 1 | 11/11 – 17/11 | ~~Xác minh Q1–Q8, Q25~~ (đã xong). Đọc `x402BatchSettlement.sol` (Q25b). Viết `AgentPaySessionEscrow` + luật người mua + VerifierRegistry + **test contract ở §11.0**. Đo gas một phiên trên fork, chốt `sessionFee` |
-| 2 | 18/11 – 24/11 | Facilitator (sửa x402-bridge). Verifier (relay, Receipt, SessionVerdict, giới hạn tài nguyên, mã hóa body). Seller SDK (kiểm Voucher, checkpoint). Buyer SDK/MCP (ký Voucher, tự kiểm lại, khiếu nại). Scorer ký attestation có `wallet`. Agent bán giá AVAX + agent mua. Chạy được luồng §6.3 → §6.5 trên Fuji. **Test off-chain ở §11.0** |
-| 3 | 25/11 – 30/11 | Dashboard. Scorer tối giản. README cài đặt an toàn. **Quay video demo trước 28/11.** Slide |
+| 2 | 18/11 – 24/11 | Facilitator (sửa x402-bridge). Verifier (relay, Receipt, SessionVerdict, giới hạn tài nguyên, mã hóa body). Seller SDK (kiểm Voucher, checkpoint). Buyer SDK/MCP (ký Voucher, tự kiểm lại, khiếu nại; chế độ `auto` trước). Scorer ký attestation có `wallet`. Agent bán giá AVAX + agent mua. Chạy được luồng §6.3 → §6.5 trên Fuji. **Test off-chain ở §11.0** |
+| 3 | 25/11 – 30/11 | Chế độ `approve` + trang duyệt MetaMask. Dashboard. Scorer tối giản. README cài đặt an toàn. **Quay video demo trước 28/11.** Slide |
 
 ### 14.5 Kịch bản demo (khoảng 3 phút)
 
@@ -1017,12 +1066,12 @@ Dashboard chiếu song song: dòng thời gian phiên, bộ đếm PASS/FAIL, s�
 | # | Thời gian | Màn | Khán giả thấy gì |
 |---|---|---|---|
 | 0 | 0:00–0:20 | **Vấn đề:** agent trả tiền cho API qua x402, nhận dữ liệu sai vẫn mất tiền; trả vài cent mỗi lần thì không ai làm ký quỹ được vì gas | Một slide |
-| 1 | 0:20–0:40 | **Đặt luật cho ví EOA:** chủ agent gọi `registerBuyer`: tối đa $5 mỗi phiên, $10/ngày, `minScore` 50 | Giao dịch trên Snowtrace Fuji; ví vẫn là EOA thường, không đổi ví |
-| 2 | 0:40–1:00 | **Mở phiên $1:** agent gọi `/price`, nhận 402 `agentpay-session`, SDK kiểm Verifier đã duyệt + điểm bên bán, ký **một** EIP-3009; facilitator gọi `openWithAuthorization` | 1 giao dịch duy nhất; trạng thái OPEN; $1 bị khóa trong contract |
+| 1 | 0:20–0:40 | **Đặt luật cho ví EOA:** người dùng kết nối MetaMask ở dashboard, gọi `registerBuyer`: tối đa $5 mỗi phiên, $10/ngày, `minScore` 50 | Giao dịch trên Snowtrace Fuji; ví vẫn là EOA thường, không đổi ví |
+| 2 | 0:40–1:00 | **Mở phiên $1 (chế độ Duyệt):** agent gọi `/price`, nhận 402 `agentpay-session`, SDK kiểm Verifier đã duyệt + điểm bên bán, mở trang duyệt; người dùng bấm **một lần** trong MetaMask; facilitator gọi `openWithAuthorization` | Trang duyệt hiện bên bán, giá, `cap`; 1 popup MetaMask, 1 giao dịch; $1 bị khóa trong contract; agent chỉ giữ khóa tạm |
 | 3 | 1:00–1:40 | **Thanh toán vi mô:** agent gọi giá AVAX **15 lần**, mỗi lần $0,01, mỗi lần chỉ một Voucher ký off-chain | Bộ đếm PASS chạy 1 → 15, **không có giao dịch on-chain nào**; mỗi Receipt hiện giá so với Chainlink |
 | 4 | 1:40–2:10 | **Không đạt thì không trả:** bên bán bật chế độ lỗi (giá lệch 20%) → 3 FAIL liên tiếp (`ORACLE_DEVIATION`) → Verifier tự đóng phiên | FAIL đỏ ×3; Verifier gửi `closeSession`; Keeper `finalize` |
 | 5 | 2:10–2:30 | **Chia tiền:** bên bán nhận $0,15 − 0,5%; người mua được hoàn $0,85 − `sessionFee`; điểm uy tín bên bán cập nhật (15/18 PASS) | Số dư hai ví thay đổi; 1 feedback ERC-8004; cả phiên chỉ ~3 giao dịch cho 18 request |
-| 6 | 2:30–2:50 | **Chặn prompt injection:** agent bị lừa đòi mở phiên $20 với bên bán điểm thấp → contract revert `OverPerSession` / `BadScore` | Giao dịch bị từ chối; tiền không đi đâu |
+| 6 | 2:30–2:50 | **Chặn prompt injection (chế độ Tự động):** agent chạy một mình bị lừa đòi mở phiên $20 với bên bán điểm thấp → contract revert `OverPerSession` / `BadScore` | Giao dịch bị từ chối; tiền không đi đâu |
 | 7 | 2:50–3:00 | **Kết:** 18 request theo kiểu cũ ≈ 18 × 503k gas; theo phiên ≈ 500k | Một dòng số liệu + lộ trình |
 
 **Dự phòng:**
@@ -1030,7 +1079,7 @@ Dashboard chiếu song song: dòng thời gian phiên, bộ đếm PASS/FAIL, s�
 - Chuẩn bị sẵn ví đã `registerBuyer`, bên bán đã đăng ký ERC-8004, Verifier đã `addVerifier`.
 - `challengeWindow` = 30 giây (D9) để bước 4 → 5 không phải chờ lâu.
 - Nếu còn thời gian hỏi đáp: demo admin bấm `pause()` luật người mua từ dashboard → agent không mở được phiên mới.
-- Câu hỏi dễ gặp: "Agent gọi thẳng `transfer` thì sao?" → trả lời theo §3.3–3.4.
+- Câu hỏi dễ gặp: "Agent gọi thẳng `transfer` thì sao?" → trả lời theo §3.3–3.5: dùng chế độ Duyệt thì agent không cầm khóa ví.
 
 ---
 
