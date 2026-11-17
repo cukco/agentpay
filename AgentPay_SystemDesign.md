@@ -4,7 +4,7 @@
 > Tài liệu đi kèm: `AgentPay_VerificationSpec.md` (định dạng Spec, chữ ký, mã lỗi), `AgentPay_ThietKe.md` (điểm uy tín khởi đầu, nguyên tắc kiểm định), `reports/Xác minh kỹ thuật AgentPay.md` (nguồn của các số liệu kỹ thuật), `AgentPay_TomTat.docx` (ý tưởng ban đầu).
 > Ký hiệu: **[cần xác minh]** = giả định chưa kiểm tra · **D#** = quyết định đã chốt (§12) · **Q#** = câu hỏi kỹ thuật (§13) · **V#**, **S#** = lỗ hổng (§11).
 >
-> **Cập nhật 2026-11-17 (v0.3.1):** đưa cách xử lý mọi lỗ hổng cần cho MVP vào thiết kế thành cơ chế cụ thể (§5, §6, §7) và kèm danh sách test (§11.0). Sửa thêm 4 lỗ của chính thiết kế: mạo danh `agentId` ở contract (V15), không đủ tiền trừ `sessionFee` (S11), bên bán đóng phiên sớm bằng checkpoint (S10), phiên kẹt ở CHALLENGED (S12). Quyết định mới D30–D35.
+> **Cập nhật 2026-11-17 (v0.3.1):** đưa cách xử lý mọi lỗ hổng cần cho MVP vào thiết kế thành cơ chế cụ thể (§5, §6, §7) và kèm danh sách test (§11.0). Sửa thêm 4 lỗ của chính thiết kế: mạo danh `agentId` ở contract (V15), không đủ tiền trừ `sessionFee` (S11), bên bán đóng phiên sớm bằng checkpoint (S10), phiên kẹt ở CHALLENGED (S12). Quyết định mới D30–D36.
 >
 > **Thay đổi so với v0.2:** bỏ Policy Wallet (gói Secure) khỏi dự án, chỉ còn một đường mở phiên cho ví EOA; thêm mục "Cài đặt an toàn cho EOA" (§3.4); sắp xếp lại toàn bộ tài liệu, gộp thiết kế phiên (§14 cũ) vào phần chính; thống nhất tên `registerBuyer` và `maxPerSession`. Công nghệ và logic không đổi.
 
@@ -795,7 +795,7 @@ Mức độ: 🔴 nghiêm trọng · 🟠 cao · 🟡 trung bình · ⚪ thấp.
 | S5 | §5.5, §6.6 | Tắt Verifier giữa phiên → bên bán nộp checkpoint sau `expiry`, nhận đúng tiền các request PASS tới checkpoint |
 | V-TOOL | §3.4 | README có mục cài đặt an toàn; MCP server không lộ khóa qua tool nào |
 
-**Không phải code:** V-HACK và V29 → hỏi ban tổ chức trong tuần 1 (§14.4). V5, V6, V-DIG, V8, V13 (phần còn lại), V16 (`transfer` thẳng), V23, V30, S9 và việc nhóm giữ vai Verifier / Arbiter / Scorer **vẫn còn rủi ro**, phải nói thẳng khi thuyết trình (§10).
+**Không phải code:** V-HACK và V29 → ban tổ chức đã chấp nhận (D36). V5, V6, V-DIG, V8, V13 (phần còn lại), V16 (`transfer` thẳng), V23, V30, S9 và việc nhóm giữ vai Verifier / Arbiter / Scorer **vẫn còn rủi ro**, phải nói thẳng khi thuyết trình (§10).
 
 ### 11.1 Contract và tiền
 
@@ -868,8 +868,8 @@ V17 (ERC-1271) và V-OWN (mất khóa owner của Policy Wallet) đã bỏ cùng
 | V23 | **Verifier thấy mọi dữ liệu người mua đã mua** | 🟡 | Vấn đề riêng tư, và có thể vi phạm điều khoản của bên bán dữ liệu. Lưu ngắn hạn (7 ngày), mã hóa khi lưu |
 | V25 | **Keeper chết** | ⚪ | Ai cũng gọi `finalize` / `refund` được; bên bán có động lực gọi |
 | V30 | **Độ trễ** | 🟡 | Mở phiên tốn một giao dịch (~2 giây) trước request đầu tiên; các request sau đi vòng qua Verifier và chờ kiểm định → thêm vài trăm ms mỗi request. Đặt `maxTimeoutSeconds` hợp lý; mở phiên trước khi cần |
-| V29 | **Pháp lý** | 🟡 | Arbiter quyết định dòng tiền nên có thể bị coi là bên trung gian giữ tiền. Không phải tư vấn pháp lý; nên hỏi ban tổ chức hoặc mentor |
-| V-HACK | **Luật hackathon về code có sẵn** | 🟡 | Dùng lại code PayCrow (MIT) phải ghi nguồn; kiểm tra luật cuộc thi |
+| V29 | **Pháp lý** | 🟡 | Arbiter quyết định dòng tiền nên có thể bị coi là bên trung gian giữ tiền. **Ban tổ chức đã chấp nhận cho phạm vi cuộc thi** (D36, testnet, không tiền thật). Trước khi chạy mainnet với tiền thật vẫn phải xin tư vấn pháp lý |
+| V-HACK | **Luật hackathon về code có sẵn** | ⚪ | **Ban tổ chức đã chấp nhận** dùng lại code PayCrow (D36). Vẫn phải giữ LICENSE MIT và ghi nguồn trong bài nộp (§15) |
 | V-DEP | **Phụ thuộc testnet** | 🟡 | Faucet, RPC công khai, feed oracle trên testnet có thể chập chờn → RPC dự phòng và **video quay sẵn** |
 
 ---
@@ -940,6 +940,7 @@ V17 (ERC-1271) và V-OWN (mất khóa owner của Policy Wallet) đã bỏ cùng
 | D33 | Bên bán chỉ tự đóng phiên bằng checkpoint khi `now ≥ expiry` |
 | D34 | Khiếu nại: cọc `max(10% số tiền tranh chấp, $0,10)` trả bằng EIP-3009; Arbiter có **24 giờ**, quá hạn thì `expireChallenge` hoàn người mua (thay Q12, Q13) |
 | D35 | Giới hạn Verifier: body ≤ 1 MB, schema ≤ 8 KB, RE2, 500 ms mỗi kiểm tra, 10 request/giây mỗi phiên, 20 phiên OPEN mỗi người mua; oracle cũ hoặc RPC lỗi → INCONCLUSIVE |
+| D36 | Ban tổ chức đã chấp nhận (2026-11-17): dùng lại code PayCrow (MIT, ghi nguồn) và việc nhóm làm Arbiter trong MVP (thay Q-HACK) |
 
 Các câu hỏi cũ đã được thay bằng quyết định: Q9 → D1, Q10 → D17, Q11 → D15, Q14 → D18, Q15 → D9, Q16 → D23, Q17 → D25, Q18 → D26, Q19 → D14, Q20 → trường `requestHash` trong Voucher, Q21 → D27, Q23 → D28, Q24 → ký quỹ theo phiên + D13, Q26 → D16, Q27 → D13, Q12 và Q13 → D34.
 
@@ -971,7 +972,6 @@ Chi tiết và nguồn: `reports/Xác minh kỹ thuật AgentPay.md`.
 | Q5b | Heartbeat và ngưỡng lệch của feed AVAX/USD mainnet | Tra data.chain.link, đặt giới hạn độ cũ theo đó | Trước khi code Verifier |
 | Q7b | Con số `sessionFee` cụ thể | Đo gas một phiên trên fork, chốt trong khoảng D13 | Tuần 1 |
 | Q-ID | Identity Registry v2.0.0 có hàm đọc ví nhận tiền của `agentId` không | Kiểm khi code. Không có thì giữ cách hiện tại: Scorer ký `wallet` trong attestation (D31) | Khi code |
-| Q-HACK | Luật cuộc thi có cho dùng code có sẵn (PayCrow, MIT) không; có vấn đề pháp lý khi nhóm làm Arbiter không (V-HACK, V29) | Hỏi ban tổ chức / mentor | Tuần 1 |
 | Q28 | Receipt từng request có cần đưa lên chain khi khiếu nại không? | MVP: chỉ lưu off-chain + `receiptsRoot`; hàm khiếu nại theo Merkle proof để sau | — |
 | Q22 | Gói doanh nghiệp giá bao nhiêu? | Chưa cần cho MVP | Slide |
 
@@ -1006,7 +1006,7 @@ Xem Phụ lục B.
 
 | Tuần | Ngày | Việc |
 |---|---|---|
-| 1 | 11/11 – 17/11 | ~~Xác minh Q1–Q8, Q25~~ (đã xong). Đọc `x402BatchSettlement.sol` (Q25b). Hỏi ban tổ chức (Q-HACK). Viết `AgentPaySessionEscrow` + luật người mua + VerifierRegistry + **test contract ở §11.0**. Đo gas một phiên trên fork, chốt `sessionFee` |
+| 1 | 11/11 – 17/11 | ~~Xác minh Q1–Q8, Q25~~ (đã xong). Đọc `x402BatchSettlement.sol` (Q25b). Viết `AgentPaySessionEscrow` + luật người mua + VerifierRegistry + **test contract ở §11.0**. Đo gas một phiên trên fork, chốt `sessionFee` |
 | 2 | 18/11 – 24/11 | Facilitator (sửa x402-bridge). Verifier (relay, Receipt, SessionVerdict, giới hạn tài nguyên, mã hóa body). Seller SDK (kiểm Voucher, checkpoint). Buyer SDK/MCP (ký Voucher, tự kiểm lại, khiếu nại). Scorer ký attestation có `wallet`. Agent bán giá AVAX + agent mua. Chạy được luồng §6.3 → §6.5 trên Fuji. **Test off-chain ở §11.0** |
 | 3 | 25/11 – 30/11 | Dashboard. Scorer tối giản. README cài đặt an toàn. **Quay video demo trước 28/11.** Slide |
 
