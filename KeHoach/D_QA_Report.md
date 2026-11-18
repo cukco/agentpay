@@ -16,7 +16,7 @@ Ngày: 2026-11-19. Đây chưa phải buổi bug bash 4 giờ của cả nhóm.
 
 ## Lỗi tìm được và sửa
 
-### QA-01 · Vừa · Facilitator mất mã revert khi ghép service
+### [QA-01](https://github.com/cukco/agentpay/issues/52) · Vừa · Facilitator mất mã revert khi ghép service
 
 Trigger: publicClient và Facilitator dùng hai instance viem từ các peer context khác nhau
 (zod 4 và zod 3 trong pnpm). `instanceof BaseError` / `ContractFunctionRevertedError`
@@ -27,7 +27,7 @@ Bản sửa trên `d/qa`: đọc chuỗi cause có chặn vòng lặp, chỉ tr�
 trong ABI Escrow. Không trả raw message/RPC data. Regression test mô phỏng constructor
 khác; E2E xác nhận qua HTTP với nhiều instance viem thực tế.
 
-### QA-02 · Vừa · Dashboard giao dịch siết luật thiếu gas
+### [QA-02](https://github.com/cukco/agentpay/issues/53) · Vừa · Dashboard giao dịch siết luật thiếu gas
 
 Trigger: block tiếp theo đổi chi phí ghi storage của token bucket so với lúc estimate.
 Giao dịch register thành công nhưng tighten có receipt status=0; polling trước đây còn
@@ -36,7 +36,7 @@ Playwright đã chạy lại thành công cùng kiểm tra pause và mobile.
 
 ## Các điểm phải xử lý trước phát hành
 
-- Giao diện wallet-proof chỉ có chữ ký của mainnetWallet, không có xác thực caller là
+- [QA-03 — cần review quyền liên kết ví](https://github.com/cukco/agentpay/issues/54): giao diện wallet-proof chỉ có chữ ký của mainnetWallet, không có xác thực caller là
   ERC-8004 owner. Đó là API đã đóng băng; A/C cần quyết định bổ sung chứng minh cả hai ví
   trước khi coi việc liên kết ví là owner-authorized. Hiện chưa thay schema trong PR Scorer.
 - Scorer quét lại lịch sử theo chunk; cần index tăng dần và giới hạn tải khi public.
