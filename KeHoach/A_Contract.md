@@ -8,7 +8,7 @@
 
 ## Trạng thái (2026-11-18)
 
-A1–A8 xong, trừ verify mã nguồn trên Snowtrace (chờ nhóm quyết định công khai mã nguồn). Kết quả: `forge test` 409 pass (+5 fork test chạy khi có RPC), Escrow trên Fuji `0xEbBE…42ac` (bản đã tối ưu gas, 617k gas/phiên), agent bên bán #306, Keeper đã tự `finalize` phiên thật trên Fuji. Thay đổi so với kế hoạch: luật người mua tách sang library `BuyerRules` vì EIP-170 (interface không đổi); storage phiên xếp gọn; `sessionFee` = $0,05.
+A1–A8 xong. Mã nguồn Escrow + BuyerRules đã verify trên Snowtrace. Kết quả: `forge test` 409 pass (+5 fork test chạy khi có RPC), Escrow trên Fuji `0xEbBE…42ac` (bản đã tối ưu gas, 617k gas/phiên), agent bên bán #306, Keeper đã tự `finalize` phiên thật trên Fuji. Thay đổi so với kế hoạch: luật người mua tách sang library `BuyerRules` vì EIP-170 (interface không đổi); storage phiên xếp gọn; `sessionFee` = $0,05.
 
 ## A1 · H0–H3 · Chốt giao diện ✅
 
@@ -164,11 +164,11 @@ A1–A8 xong, trừ verify mã nguồn trên Snowtrace (chờ nhóm quyết đ�
 
 ---
 
-## A7 · H24–H27 · Deploy Fuji + đăng ký bên bán ✅ (trừ verify mã nguồn)
+## A7 · H24–H27 · Deploy Fuji + đăng ký bên bán ✅
 
 - [x] `contracts/script/DeployAgentPay.s.sol`: đọc `DEPLOYER_PRIVATE_KEY`, `USDC_FUJI`, `SCORER_ADDRESS`, `ARBITER_ADDRESS`, `GUARDIAN_ADDRESS`, `VERIFIER_ADDRESS`; deploy; `addVerifier(VERIFIER, 1_000e6)`; `setFees(sessionFee đã chốt, 50)`; in địa chỉ ra.
 - [x] `forge script script/DeployAgentPay.s.sol --rpc-url fuji --broadcast`.
-- [ ] Verify mã nguồn trên Routescan (Snowtrace): `forge verify-contract <addr> AgentPaySessionEscrow --chain 43113 --verifier etherscan --verifier-url https://api.routescan.io/v2/network/testnet/evm/43113/etherscan --constructor-args ...`.
+- [x] Verify mã nguồn trên Routescan (Snowtrace): `forge verify-contract <addr> AgentPaySessionEscrow --chain 43113 --verifier etherscan --verifier-url https://api.routescan.io/v2/network/testnet/evm/43113/etherscan --constructor-args ...`.
 - [x] Đăng ký agent cho bên bán demo trên ERC-8004 Identity Fuji **bằng ví `seller`**. Trước tiên kiểm selector hàm đăng ký trên contract (giống cách đã kiểm `getMetadata`). Sau đó kiểm `getMetadata(agentId, "agentWallet") == SELLER_ADDRESS`. Ghi `SELLER_AGENT_ID` vào `.env`.
 - [x] Cập nhật `packages/agentpay-core/src/addresses.ts` (`escrow`, `deployedAt`, `txHash`) + `deployments/fuji.json`; PR + báo cả nhóm.
 - [x] Smoke test bằng `cast`: `sessionFee()`, `verifierInfo(VERIFIER)`, `scorerSigner()`.
