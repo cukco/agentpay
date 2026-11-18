@@ -8,9 +8,9 @@
 
 ## D1 · H0–H3 · Faucet ✅ · Issues (làm ngay đầu H3, 30 phút)
 
-- [ ] Tạo nhãn trên GitHub: `A`, `B`, `C`, `D`, `contract`, `security`, `e2e`, `demo`, `bug`; milestone `M1`…`M6`.
+- [x] Tạo nhãn trên GitHub: `A`, `B`, `C`, `D`, `contract`, `security`, `e2e`, `demo`, `bug`; milestone `M1`…`M6`.
 - [ ] Mỗi dòng của SystemDesign §11.0 là **1 issue**: tiêu đề `[V#] mô tả ngắn`; nội dung: cơ chế xử lý, test bắt buộc (copy từ file kế hoạch của người phụ trách), người phụ trách. Gắn nhãn + milestone.
-- [ ] Issue "Standup log" (A ghi), issue "Demo checklist" (D giữ).
+- [x] Issue "Standup log" (A ghi), issue "Demo checklist" (D giữ).
 - [ ] Mỗi sáng xin lại USDC ở faucet.circle.com cho `buyer-auto`, `buyer-main`, `attacker`.
 
 **Xong khi:** mỗi dòng §11.0 có 1 issue đúng người.
@@ -156,3 +156,10 @@
 - [ ] Tập 3 lần có bấm giờ, mỗi người trả lời 1–2 câu Q&A đã soạn.
 - [ ] Nhắc A làm bước dọn bí mật trước khi mở repo public (H66).
 - [ ] Nộp: link repo, video, slide, mô tả. Chụp màn hình xác nhận đã nộp.
+
+## Tiến độ D1 (2026-11-19)
+
+Đã tạo 31 issue (#13–#43), nhãn và M1–M6. Xem `D_Issues.md`.
+Mỗi dòng §11.0 có issue chứa test, người phụ trách theo vai A/B/C/D.
+Chưa gán GitHub assignee vì chưa có mapping username; chưa xin faucet do chưa có địa chỉ ví của người dùng.
+Script `scripts/d-checklist.py --apply` chỉ tạo tài nguyên còn thiếu, không ghi đè issue hiện có.
