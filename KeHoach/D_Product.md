@@ -163,3 +163,11 @@ D2–D3 đã triển khai; 18 test gồm API, nguồn và Anvil. Xem README pack
 Scorer đọc sự kiện mở/feedback và trạng thái phiên cuối tại cùng một block để bao gồm settlement, resolution và equivocation.
 Snapshot OFAC có nguồn/hash; ví attacker được thêm qua ATTACKER_ADDRESS khi có địa chỉ demo.
 Chưa công bố endpoint public hoặc bàn giao qua tin nhắn cho A/C.
+
+## Bàn giao E2E (2026-11-19)
+
+Nhánh `d/e2e` dựa trên Scorer, tích hợp bản sửa mã lỗi của `d/qa`.
+Harness Anvil local dùng real Escrow và mock token/registries; HTTP Scorer/Facilitator/Verifier chung tiến trình, Keeper dùng chung clock.
+E2/E4/E6/E7/E8/E9/E10 chạy qua. E1/E3/E5 còn TODO do thiếu relay/checks/checkpoint/SDK tích hợp.
+Chưa có Fuji-fork harness, chưa chạy Fuji E1/E2/E4/E9; M4 chưa đạt.
+Có job CI riêng cho 7 ca khả dụng và preflight Fuji chỉ đọc. Xem README package.

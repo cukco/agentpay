@@ -11,7 +11,9 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "dev": "tsx watch src/index.ts",
-    "clean": "rm -rf dist"
+    "clean": "rm -rf dist",
+    "test:anvil": "vitest run test/e2e-anvil",
+    "preflight:fuji": "tsx scripts/fuji-preflight.ts"
   },
   "dependencies": {
     "@agentpay/core": "workspace:*",
@@ -21,7 +23,8 @@
     "@agentpay/verifier": "workspace:*",
     "@agentpay/facilitator": "workspace:*",
     "@agentpay/scorer": "workspace:*",
-    "@agentpay/keeper": "workspace:*"
+    "@agentpay/keeper": "workspace:*",
+    "@hono/node-server": "^1.14.0"
   },
   "devDependencies": {
     "@types/node": "^25.3.3",
