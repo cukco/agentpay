@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [build, agentpay]
+  push:
+    branches: [build, agentpay]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contracts:
+    name: Foundry (build, test, freeze vectors)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install forge-std v1.17.0 (not a submodule)
+        run: git clone --depth 1 --branch v1.17.0 https://github.com/foundry-rs/forge-std contracts/lib/forge-std
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.9.0
+      - name: forge build
+        working-directory: contracts
+        run: forge build --sizes
+      - name: forge test
+        working-directory: contracts
+        env:
+          FOUNDRY_PROFILE: ci
+        run: forge test -vvv
+      # Coverage gate (>= 95% lines on AgentPaySessionEscrow.sol) is enabled once the contract lands (H20–H24).
+
+  typescript:
+    name: TypeScript (build, test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build + test AgentPay packages
+        run: pnpm turbo run test --filter='./packages/agentpay-*' --filter='./demo/*'
