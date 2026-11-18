@@ -7,11 +7,12 @@
 - `demo/slides.pdf`: bản PDF nháp dự phòng.
 - `demo/assets/dashboard-rules.png`: ảnh dashboard thật từ Playwright/Anvil; không phải Fuji.
 - `demo/subtitles.vi.srt`, `demo/subtitles.en.srt`: phụ đề nháp.
+- `demo/assets/c10/`: slide 3 PowerPoint + speaker notes và 4 clip diễn tập 1080p của C; take 02 mỗi màn được gắn ở slide 4, take 01 giữ dự phòng. Nguồn và SHA-256 trong `manifest.json`.
 - `Pitch_QA.md`: câu trả lời cho câu hỏi dự kiến.
 
 ## Còn phải thực hiện ngoài môi trường hiện tại
 
-- [ ] A/B/C kiểm tra slide 3, 5, 6, 7 và cung cấp kết quả tích hợp mới nhất.
+- [ ] A/B kiểm tra slide 5, 6, 7; nhóm duyệt slide 3 đã nhận từ C và cung cấp kết quả tích hợp mới nhất.
 - [ ] E1/E3/E5 và harness fork hoàn tất; E2E Fuji chạy 3 lần liên tiếp.
 - [ ] Nhóm bug bash 4 giờ, xử lý lỗi đỏ/vàng; A quyết định tag v0.1.0-demo.
 - [ ] Quay ít nhất 2 take/màn với MetaMask thật và service đã ghép.
@@ -36,7 +37,7 @@ Không cam kết chống mọi prompt injection hoặc chặn `transfer` trực 
 
 **Repo:** https://github.com/cukco/agentpay (kiểm tra quyền truy cập trước khi nộp).
 
-**Video:** chưa quay, chưa có URL.
+**Video:** đã có 4 clip diễn tập C10 trên local; chưa có video hoàn chỉnh hoặc URL nộp.
 
 **Slides:** bản nháp local trong `demo/`; chưa có URL chia sẻ.
 

@@ -161,4 +161,4 @@
 
 Nhánh `d/demo`: kịch bản 8 màn/180 giây, phụ đề VI/EN, 10 slide HTML + PDF nháp, ảnh Dashboard thật từ Anvil, Q&A và checklist nộp.
 PDF xác nhận 10 trang, đã kiểm overflow từng slide bằng Chromium.
-Chưa có góp ý A/B/C, Google Slides/Canva, quay/thu âm/video cuối, buổi tập pitch hoặc xác nhận nộp. D8/D10/D11/D12 chưa được đánh dấu hoàn tất.
+Đã tích hợp nội dung slide 3, PowerPoint có speaker notes và 4 clip diễn tập 1080p từ bàn giao C10 (2 take/màn Seller và duyệt SDK); slide 4 phát hai take được chọn. Giữ nhãn Anvil local/provider MetaMask giả và fixture. Chưa có góp ý A/B, Google Slides/Canva, quay Fuji/thu âm/video cuối, buổi tập pitch hoặc xác nhận nộp. D8/D10/D11/D12 chưa được đánh dấu hoàn tất.
