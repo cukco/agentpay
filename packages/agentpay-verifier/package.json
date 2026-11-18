@@ -13,6 +13,9 @@
     "dev": "tsx watch src/index.ts",
     "clean": "rm -rf dist"
   },
+  "engines": {
+    "node": ">=22.13"
+  },
   "dependencies": {
     "@agentpay/core": "workspace:*",
     "@hono/node-server": "^1.14.0",

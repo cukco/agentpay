@@ -1,3 +1,4 @@
+import { DEPLOYMENTS } from "@agentpay/core";
 import { z } from "zod";
 
 const httpUrl = z.string().url().refine(value => /^https?:\/\//i.test(value), "Expected HTTP(S) URL");
@@ -27,9 +28,20 @@ export function loadConfig(env: NodeJS.ProcessEnv) {
     fuji: [data.FUJI_RPC_URL_1, data.FUJI_RPC_URL_2] as const,
     mainnet: [data.AVAX_MAINNET_RPC_URL_1, data.AVAX_MAINNET_RPC_URL_2] as const,
     escrow: data.AGENTPAY_ESCROW as `0x${string}`,
-    startBlock: data.AGENTPAY_ESCROW_START_BLOCK === undefined ? undefined : BigInt(data.AGENTPAY_ESCROW_START_BLOCK),
+    startBlock: data.AGENTPAY_ESCROW_START_BLOCK !== undefined
+      ? BigInt(data.AGENTPAY_ESCROW_START_BLOCK)
+      : defaultStartBlock(data.AGENTPAY_ESCROW),
     bodyKey: Buffer.from(data.VERIFIER_BODY_KEY.replace(/^0x/, ""), "hex"),
     databasePath: data.VERIFIER_DB,
     port: data.PORT,
   };
+}
+
+/**
+ * Without an explicit start block, index from the known Fuji deployment block so sessions opened before the
+ * Verifier's first run are not skipped. Unknown escrow addresses fall back to the chain tip (sync.ts).
+ */
+export function defaultStartBlock(escrow: string): bigint | undefined {
+  const fuji = DEPLOYMENTS.fuji;
+  return escrow.toLowerCase() === fuji.escrow.toLowerCase() ? fuji.deployBlock : undefined;
 }

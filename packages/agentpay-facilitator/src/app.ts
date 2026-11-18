@@ -1,6 +1,7 @@
 import {
   CHAIN_ID, LIMITS, NETWORK, SCHEME, TYPES, agentPaySessionEscrowAbi, fromWire,
   openNonce, sessionId, usdcDomain,
+  type ApiErrorCode,
   type Authorization, type OpenParams, type ScoreAttestation, type SettleResponse,
 } from "@agentpay/core";
 import { Hono } from "hono";
@@ -56,7 +57,12 @@ interface Dependencies {
   clock: () => number;
 }
 
-class PaymentError extends Error {}
+/** Facilitator-side rejection; message is an ApiErrorCode. Contract reverts are reported by their error name. */
+class PaymentError extends Error {
+  constructor(code: ApiErrorCode) {
+    super(code);
+  }
+}
 
 export function createApp({ publicClient, walletClient, escrow, usdc, clock }: Dependencies) {
   const app = new Hono();
@@ -77,7 +83,7 @@ export function createApp({ publicClient, walletClient, escrow, usdc, clock }: D
     if (!isAddressEqual(terms.payTo, escrow) || !isAddressEqual(terms.asset, usdc) ||
         BigInt(terms.amount) !== open.pricePerRequest) throw new PaymentError("BAD_REQUEST");
     if (openNonce(open, salt) !== auth.nonce.toLowerCase()) throw new PaymentError("NONCE_MISMATCH");
-    if (auth.value !== open.cap) throw new PaymentError("AuthValueMismatch");
+    if (auth.value !== open.cap) throw new PaymentError("AUTH_VALUE_MISMATCH");
     const recovered = await recoverTypedDataAddress({
       domain: usdcDomain(CHAIN_ID.fuji, usdc), types: TYPES.ReceiveWithAuthorization,
       primaryType: "ReceiveWithAuthorization", message: { ...auth, to: escrow },

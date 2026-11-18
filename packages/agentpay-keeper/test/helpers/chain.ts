@@ -22,7 +22,11 @@ import {
   type PublicClient,
 } from "viem";
 import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
-import { foundry } from "viem/chains";
+import { foundry as foundryBase } from "viem/chains";
+import { defineChain } from "viem";
+
+// Chain object follows the anvil chain id chosen in startChain (set before any client is created).
+let foundry = foundryBase as ReturnType<typeof defineChain>;
 import {
   TYPES,
   agentPayDomain,
@@ -103,10 +107,13 @@ function walletFor(rpc: string, account: PrivateKeyAccount, transport?: ReturnTy
   return createWalletClient({ chain: foundry, transport: transport ?? http(rpc), account });
 }
 
-export async function startChain(): Promise<TestChain> {
+/** chainId 43113 lets services that hard-code Fuji (e.g. the Facilitator's USDC domain) run against anvil. */
+export async function startChain(opts: { chainId?: number } = {}): Promise<TestChain> {
+  const anvilChainId = opts.chainId ?? 31337;
+  foundry = defineChain({ ...foundryBase, id: anvilChainId });
   const port = 20_000 + Math.floor(Math.random() * 20_000);
   const rpc = `http://127.0.0.1:${port}`;
-  const proc: ChildProcess = spawn(anvilBin(), ["--port", String(port), "--silent", "--chain-id", "31337"], {
+  const proc: ChildProcess = spawn(anvilBin(), ["--port", String(port), "--silent", "--chain-id", String(anvilChainId)], {
     stdio: "ignore",
   });
   const publicClient = createPublicClient({ chain: foundry, transport: http(rpc) }) as PublicClient;

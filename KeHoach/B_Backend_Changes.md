@@ -45,3 +45,13 @@ escrow implementation is under development.
 3. Ghi nhận một phiên đã kết thúc 8 ngày và một phiên mới 6 ngày, rồi chạy purge với clock giả. Kiểm tra chỉ body của phiên 8 ngày bị xóa.
 4. Kiểm tra Verifier phục hồi block cursor khi đồng bộ lại và chữ ký Receipt, Verdict khôi phục đúng địa chỉ signer.
 5. Thay tham số đã ký để xác nhận `NONCE_MISMATCH`, sau đó gọi `/settle` đồng thời với payload hợp lệ. Xác nhận chỉ gửi một giao dịch và kiểm thử tiếp với Escrow thật trên Anvil.
+
+## 5. Review của A (2026-11-18) — đã sửa trên nhánh này
+
+- Merge `build` mới (contract `AgentPaySessionEscrow` thật, Keeper, địa chỉ Fuji `0xEbBE…42ac`) vào nhánh; không có xung đột.
+- **CI:** `node-version` 20 → 22, vì `node:sqlite` cần Node ≥ 22.13 (Node 20 sẽ làm test Verifier đỏ). Thêm `engines.node >= 22.13` cho `@agentpay/verifier`.
+- **Verifier start block:** khi không đặt `AGENTPAY_ESCROW_START_BLOCK` và `AGENTPAY_ESCROW` là Escrow Fuji đã deploy, mặc định quét từ `DEPLOYMENTS.fuji.deployBlock` để không bỏ sót phiên mở trước lần chạy đầu. Escrow lạ giữ cách cũ (từ đỉnh chain). Test: `test/config-start-block.test.ts` (3 ca).
+- **Mã lỗi:** thêm `AUTH_VALUE_MISMATCH`, `BAD_AUTH_SIG`, `INSUFFICIENT_BALANCE` vào `ApiErrorCode` (`@agentpay/core/api.ts`); Facilitator đổi `AuthValueMismatch` → `AUTH_VALUE_MISMATCH` và `PaymentError` chỉ nhận `ApiErrorCode`. Revert của contract vẫn trả đúng tên lỗi (ví dụ `OverPerSession`).
+- **Test tích hợp với Escrow thật trên anvil:** `packages/agentpay-facilitator/test/anvil.integration.test.ts` (5 ca): verify + settle mở phiên thật và settle lặp lại trả cùng giao dịch; sửa `cap` → `NONCE_MISMATCH`; `authorization.value` ≠ `cap` → `AUTH_VALUE_MISMATCH`; domain USDC sai (`"USDC"`) → `BAD_AUTH_SIG`; luật người mua chặn → `OverPerSession`. Helper anvil của Keeper nhận `chainId` (43113 để domain USDC Fuji áp dụng).
+- Kết quả: `pnpm turbo run test` 24/24 task xanh; Verifier 9 test, Facilitator 7 test.
+- Còn lại cho B: tên nhánh nên theo quy ước `b/<việc>` cho các nhánh sau; relay, checks, checkpoint, đóng phiên (B3–B6).
