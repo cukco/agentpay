@@ -1,6 +1,6 @@
 import { agentPaySessionEscrowAbi } from "@agentpay/core";
 
-const known = new Set(agentPaySessionEscrowAbi.filter(item => item.type === "error").map(item => item.name));
+const known = new Set<string>(agentPaySessionEscrowAbi.filter(item => item.type === "error").map(item => item.name));
 
 /** pnpm peer contexts can load multiple viem constructors in the same process. */
 export function contractRevertReason(error: unknown): string | undefined {
