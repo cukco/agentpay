@@ -290,6 +290,9 @@ importers:
       '@agentpay/core':
         specifier: workspace:*
         version: link:../agentpay-core
+      '@ethersproject/json-wallets':
+        specifier: 5.8.0
+        version: 5.8.0
       '@modelcontextprotocol/sdk':
         specifier: ^1.12.0
         version: 1.27.1(zod@3.25.76)

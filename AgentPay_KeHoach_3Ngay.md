@@ -73,6 +73,9 @@
 | `VERIFIER_BODY_KEY` (32 byte hex) | B |
 | `VERIFIER_URL`, `FACILITATOR_URL`, `SCORER_URL` | C, D |
 | `SELLER_AGENT_ID` | C, D (sau khi đăng ký ERC-8004 ở H24–H27) |
+| `AGENTPAY_AGENT_KEY` hoặc `AGENTPAY_KEYSTORE_PATH` và `AGENTPAY_KEYSTORE_PASSWORD` | MCP Buyer C6 |
+| `AGENTPAY_CHECKS_MODULE`, `AGENTPAY_SESSION_DIR` | Adapter kiểm định và thư mục phiên tùy chọn của MCP |
+| `AGENTPAY_DEFAULT_CAP_USD`, `AGENTPAY_MAX_CAP_USD`, `AGENTPAY_MAX_PRICE_USD` | Hạn mức tùy chọn của MCP, tính bằng USDC |
 
 **Lệnh dùng hằng ngày**
 
