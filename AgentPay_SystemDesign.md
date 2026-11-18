@@ -371,6 +371,7 @@ Phân loại "siết / nới" phải đúng cho **từng trường**, không th�
 - `cap` mỗi phiên: **$0,50 – $20** (D6). `expiry`: mặc định 1 giờ, tối đa 24 giờ (D7).
 - `maxInFlightPerVerifier` = $1.000 trên testnet (D12): giới hạn thiệt hại nếu khóa Verifier bị lộ.
 - Phí: xem §5.1.5.
+- **Kích thước (EIP-170):** phần quản lý luật người mua nằm trong library `BuyerRules` (hàm `external`, gọi bằng DELEGATECALL nên storage, `msg.sender` và event vẫn là của Escrow), cùng `optimizer_runs = 1`. Escrow còn 23,9 KB, dưới giới hạn 24 KB. Storage của phiên được xếp gọn (§9.3); interface không đổi.
 - Biên dịch với `evm_version = "cancun"`: C-Chain có EIP-1153, PUSH0, MCOPY, **không** có EIP-7702 (Q3). Dùng `ReentrancyGuardTransient`.
 - Sự kiện: `SessionOpened`, `SessionClosed`, `Challenged`, `ChallengeExpired`, `EquivocationProven`, `Resolved`, `Settled`, `Refunded`, `VerifierAdded`, `VerifierRevoked`, `BuyerSpend`, `PolicyTightened`, `LoosenProposed`, `LoosenApplied`, `BuyerPaused`, `FeeChanged`.
 
@@ -740,18 +741,26 @@ Ví dụ: phiên $5 gồm 500 request × $0,01, tất cả PASS: người mua tr
 | `withdraw` | Người nhận | — (chỉ khi chuyển thẳng bị lỗi) |
 | Request trong phiên | Không ai | Off-chain, không tốn gas |
 
-### 9.3 Gas của một phiên (ước tính, chưa đo)
+### 9.3 Gas của một phiên (**đã đo** 2026-11-18)
 
-Dựa trên số đo của prototype mô hình cũ (Phụ lục A):
+Đo bằng `gasUsed` của giao dịch thật trên **Fuji** (USDC Circle, ERC-8004 thật), phiên có khoảng chờ khiếu nại (3 giao dịch). "Phiên đầu" có thêm chi phí ghi lần đầu (Escrow lần đầu nhận USDC, ERC-8004 lần đầu thấy client, `feesAccrued` lần đầu khác 0); "phiên bình thường" là phiên thứ 2 trở đi.
 
-| Giao dịch | Ước tính gas | Căn cứ |
+| Giao dịch | Bản đầu (phiên đầu) | **Sau tối ưu (phiên bình thường)** |
 |---|---|---|
-| `openWithAuthorization` | ~250k | Gần bằng `fundWithAuthorization` đã đo (248k) |
-| `closeSession` (2 chữ ký, ghi kết quả) | ~90–110k | `submitVerdict` đã đo 70k + một lần xác minh chữ ký |
-| `finalize` (2 lần chuyển USDC + 1 feedback) | ~160–190k | `finalize` đã đo 133k + một lần chuyển thêm, bỏ được `withdraw` |
-| **Cả phiên** | **~500–550k ≈ $0,025–0,045** | `challengeWindow = 0` gộp close + finalize: ~450k |
+| `openWithAuthorization` | 407k | **302k** |
+| `closeSession` | 143k | **111k** |
+| `finalize` | 330k | **204k** |
+| **Cả phiên** | 880k (phiên bình thường ~780k) | **617k** |
 
-Chia cho N request: 100 request → khoảng 5k gas/request; 1.000 request → khoảng 0,5k. So với mô hình cũ: 18 request ≈ 18 × 503k gas, theo phiên ≈ 500k.
+**Gas đi đâu** (đo bằng trace trên fork, bản đầu): phần lớn nhất là **Escrow tự lưu dữ liệu phiên** (~36% lúc mở + ~24% lúc đóng/chốt, mỗi ô storage mới tốn 22,1k), sau đó là feedback ERC-8004 (~106k, 14%), USDC (~96k, 12%), phí cơ bản + calldata (~12%), kiểm chữ ký + đọc Identity + luật người mua (~3%).
+
+**Đã tối ưu** (không đổi interface): xếp gọn storage của phiên từ 10 ô xuống 6 ô lúc mở (`sellerAgentId` lưu 96 bit cùng ô với `seller`, id lớn hơn bị từ chối), không lưu `cumulativeAmount` / `passedAmount` (tính lại từ `lastSeq` / `passCount` × giá, F2). Đã cân nhắc nhưng **không làm**: xóa storage khi kết thúc để được hoàn gas (lợi ~15k nhưng mất dữ liệu trên chain).
+
+**Đã cân nhắc và giữ nguyên (2026-11-18):** bỏ feedback ERC-8004 cho phiên có PASS < $0,10 sẽ tiết kiệm ~106k với phiên nhỏ, nhưng nhóm quyết định **giữ feedback cho mọi phiên** (D23 không đổi) để mọi phiên có tiền thật đều để lại dấu vết uy tín on-chain.
+
+Quy ra tiền ở giá gas mainnet 7,5 gwei (đã đọc on-chain 2026-11-18): 617k × 7,5 gwei = **0,0046 AVAX/phiên** ≈ $0,030 (AVAX $6,5) – $0,051 (AVAX $11). Với `sessionFee` $0,05 + 0,5% phí bên bán: phiên nhỏ hòa vốn ở AVAX $11, phiên lớn có lời.
+
+Chia cho N request: 100 request → khoảng 6k gas/request; 1.000 request → khoảng 0,6k. So với mô hình cũ: 18 request ≈ 18 × 503k ≈ 9M gas, theo phiên ≈ 0,62M (**rẻ hơn ~14 lần**).
 
 **Quy ra tiền:** base fee mainnet sàn 7,5 gwei (ACP-283), AVAX $6,5–11. Gas đo trên Fuji giống mainnet nhưng giá gas Fuji gần như bằng 0 (Q7), nên đo **số gas** trên Fuji hoặc fork rồi nhân với giá mainnet.
 
