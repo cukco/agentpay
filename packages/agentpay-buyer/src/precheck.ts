@@ -3,7 +3,7 @@ import {
   type PaymentRequired, type VerificationSpec,
 } from "@agentpay/core";
 import { isAddress, isAddressEqual, parseAbi } from "viem";
-import type { BuyerOptions } from "./buyer.js";
+import type { BuyerCommonOptions } from "./buyer.js";
 
 export const escrowViews = parseAbi([
   "function usdc() view returns (address)",
@@ -23,7 +23,7 @@ export function checkSupported(spec: VerificationSpec): void {
   }
 }
 
-export async function checkVerifier(deps: BuyerOptions, payment: PaymentRequired): Promise<void> {
+export async function checkVerifier(deps: BuyerCommonOptions, payment: PaymentRequired): Promise<void> {
   const { session, verificationSpec } = payment.extensions.agentpay;
   const details = await deps.publicClient.readContract({
     address: session.contract, abi: agentPaySessionEscrowAbi, functionName: "verifierInfo", args: [verificationSpec.verifier.address],
@@ -31,7 +31,7 @@ export async function checkVerifier(deps: BuyerOptions, payment: PaymentRequired
   if (!details.active) throw new Error("Verifier is not active");
 }
 
-export function checkEscrow(deps: BuyerOptions, payment: PaymentRequired): void {
+export function checkEscrow(deps: BuyerCommonOptions, payment: PaymentRequired): void {
   const { session } = payment.extensions.agentpay;
   if (session.chainId !== deps.chainId || !deps.trustedEscrows.some(address => isAddressEqual(address, session.contract))) {
     throw new Error("Untrusted escrow or chain");
@@ -48,7 +48,7 @@ function hostname(value: unknown): string | undefined {
   }
 }
 
-export async function checkSeller(deps: BuyerOptions, payment: PaymentRequired, url: URL): Promise<void> {
+export async function checkSeller(deps: BuyerCommonOptions, payment: PaymentRequired, url: URL): Promise<void> {
   const { session } = payment.extensions.agentpay;
   const address = await deps.publicClient.readContract({ address: session.contract, abi: escrowViews, functionName: "identityRegistry" });
   const agentId = BigInt(session.sellerAgentId);
@@ -67,7 +67,7 @@ export async function checkSeller(deps: BuyerOptions, payment: PaymentRequired, 
   }
 }
 
-export function checkLimits(deps: BuyerOptions, payment: PaymentRequired, url: URL): void {
+export function checkLimits(deps: BuyerCommonOptions, payment: PaymentRequired, url: URL): void {
   const { session } = payment.extensions.agentpay;
   const { defaultCap: cap, defaultExpirySec: expiry, softPolicy } = deps;
   if (cap < BigInt(session.minCap) || cap > BigInt(session.maxCap) || cap > softPolicy.maxPerSession ||
@@ -83,7 +83,7 @@ export function checkMinimumSpec(spec: VerificationSpec): void {
   if (!result.ok) throw new Error(result.reason);
 }
 
-export async function precheck(deps: BuyerOptions, payment: PaymentRequired, url: URL): Promise<void> {
+export async function precheck(deps: BuyerCommonOptions, payment: PaymentRequired, url: URL): Promise<void> {
   const { verificationSpec } = payment.extensions.agentpay;
   checkSupported(verificationSpec);
   checkEscrow(deps, payment);

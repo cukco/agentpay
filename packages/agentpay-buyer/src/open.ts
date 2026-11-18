@@ -4,15 +4,16 @@ import {
   signReceiveAuthorization, specHash, toWire, verifyScoreAttestation, type AttestationResponse, type FacilitatorRequest,
   type OpenParams, type PaymentRequired, type ScoreAttestation, type SettleResponse,
 } from "@agentpay/core";
-import { isAddressEqual, parseAbi, toHex, type Address, type Hex } from "viem";
-import type { BuyerOptions } from "./buyer.js";
+import { isAddressEqual, parseAbi, parseSignature, toHex, type Address, type Hex } from "viem";
+import { requestApproval, BuyerApprovalError } from "./approve/server.js";
+import type { BuyerCommonOptions, BuyerModeOptions, BuyerOptions } from "./buyer.js";
 import { endpoint, json } from "./http.js";
 import { escrowViews } from "./precheck.js";
 import type { BuyerSession, BuyerStore } from "./store.js";
 
 const cancellationAbi = parseAbi(["function cancelAuthorization(address authorizer, bytes32 nonce, uint8 v, bytes32 r, bytes32 s)"]);
 
-export function readSession(deps: BuyerOptions, escrow: Address, id: string) {
+export function readSession(deps: BuyerCommonOptions, escrow: Address, id: string) {
   return deps.publicClient.readContract({
     address: escrow, abi: agentPaySessionEscrowAbi, functionName: "getSession", args: [BigInt(id)],
   });
@@ -29,7 +30,8 @@ async function cancel(deps: BuyerOptions, asset: Address, nonce: Hex) {
   if (receipt.status !== "success") throw new Error("Cancellation reverted");
 }
 
-export async function open(deps: BuyerOptions, store: BuyerStore, payment: PaymentRequired, fees: Map<string, bigint>): Promise<BuyerSession> {
+export async function open(deps: BuyerModeOptions, store: BuyerStore, payment: PaymentRequired, fees: Map<string, bigint>,
+  voucherSigner: Address): Promise<{ session: BuyerSession; expiry: bigint }> {
   const { session: terms, verificationSpec: spec } = payment.extensions.agentpay;
   const escrow = terms.contract;
   const fee = () => deps.publicClient.readContract({ address: escrow, abi: agentPaySessionEscrowAbi, functionName: "sessionFee" });
@@ -57,10 +59,10 @@ export async function open(deps: BuyerOptions, store: BuyerStore, payment: Payme
   }
 
   const salt = toHex(randomBytes(32));
-  const buyer = deps.account.address;
+  const buyer = deps.mode === "auto" ? deps.account.address : deps.buyerAddress;
   const params: OpenParams = {
     seller: terms.seller, sellerAgentId: BigInt(terms.sellerAgentId), verifier: spec.verifier.address,
-    voucherSigner: buyer, specHash: specHash(spec), cap: deps.defaultCap, pricePerRequest: BigInt(terms.pricePerRequest),
+    voucherSigner, specHash: specHash(spec), cap: deps.defaultCap, pricePerRequest: BigInt(terms.pricePerRequest),
     expiry: now + BigInt(deps.defaultExpirySec), deliveryDeadlineSec: terms.deliveryDeadlineSec, challengeWindowSec: terms.challengeWindowSec,
   };
   const nonce = openNonce(params, salt);
@@ -69,14 +71,30 @@ export async function open(deps: BuyerOptions, store: BuyerStore, payment: Payme
 
   if (await fee() !== expectedFee) throw new Error("Session fee changed");
   const auth = { from: buyer, to: escrow, value: params.cap, validAfter: 0n, validBefore: BigInt(deps.clock()) + 120n, nonce };
+  let parts: { v: number; r: Hex; s: Hex };
+  if (deps.mode === "approve") {
+    const approval = await requestApproval({ kind: "open", buyer, escrow, chainId: deps.chainId, asset,
+      params: toWire(params), spec, salt, nonce, domain: new URL(payment.resource.url).hostname,
+      score: attestation.score, fee: expectedFee.toString(),
+    }, deps);
+    const parsed = parseSignature(approval.signature);
+    parts = { v: 27 + parsed.yParity!, r: parsed.r, s: parsed.s };
+    auth.validBefore = approval.deadline;
+    if (await fee() !== expectedFee) throw new Error("Session fee changed during approval");
+    const reviewedAt = BigInt(deps.clock());
+    if (params.expiry <= reviewedAt || auth.validBefore <= reviewedAt || attestation.validUntil <= reviewedAt) {
+      throw new BuyerApprovalError("APPROVAL_INVALID");
+    }
+  } else {
+    parts = await signReceiveAuthorization(deps.account, deps.chainId, asset, auth);
+  }
   session.authorizationExpiresAt = auth.validBefore.toString();
-  const { v, r, s } = await signReceiveAuthorization(deps.account, deps.chainId, asset, auth);
   await store.save(session);
   const payload: FacilitatorRequest = {
     x402Version: 2, paymentRequirements: offer,
     paymentPayload: { x402Version: 2, scheme: offer.scheme, network: offer.network,
       payload: { params: toWire(params), salt, authorization: toWire({ from: buyer, value: auth.value, validAfter: auth.validAfter,
-        validBefore: auth.validBefore, nonce, v, r, s }), attestation: signed.attestation } },
+        validBefore: auth.validBefore, nonce, v: parts.v, r: parts.r, s: parts.s }), attestation: signed.attestation } },
   };
   try {
     const result = await json<SettleResponse>(deps, endpoint(deps.facilitatorUrl, ROUTES.facilitator.settle()), 20_000, payload);
@@ -84,6 +102,9 @@ export async function open(deps: BuyerOptions, store: BuyerStore, payment: Payme
   } catch {
     const existing = await readSession(deps, escrow, id).catch(() => undefined);
     if (!existing || existing.state === SessionState.NONE) {
+      if (deps.mode === "approve") {
+        throw new Error(`Settle unconfirmed. Approval expires at ${auth.validBefore}: ${id}`);
+      }
       try {
         await cancel(deps, asset, nonce);
       } catch {
@@ -98,11 +119,12 @@ export async function open(deps: BuyerOptions, store: BuyerStore, payment: Payme
   }
 
   const onchain = await readSession(deps, escrow, id);
-  if (onchain.state !== SessionState.OPEN || onchain.sessionFee !== expectedFee) {
+  if (onchain.state !== SessionState.OPEN || onchain.sessionFee !== expectedFee ||
+      (deps.mode === "approve" && !isAddressEqual(onchain.voucherSigner, voucherSigner))) {
     await store.save({ ...session, status: "stopped" });
     throw new Error(`Session is no longer open or its fee changed during settlement: ${id}`);
   }
   session.status = "open";
   await store.save(session);
-  return session;
+  return { session, expiry: params.expiry };
 }

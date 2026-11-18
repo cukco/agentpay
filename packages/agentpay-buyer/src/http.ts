@@ -1,4 +1,4 @@
-import type { BuyerOptions } from "./buyer.js";
+import type { BuyerCommonOptions } from "./buyer.js";
 
 export function endpoint(base: string, path: string): string {
   const url = new URL(base);
@@ -10,7 +10,7 @@ export function endpoint(base: string, path: string): string {
   return url.toString();
 }
 
-export async function json<T>(deps: BuyerOptions, url: string, timeoutMs: number, body?: unknown): Promise<T> {
+export async function json<T>(deps: BuyerCommonOptions, url: string, timeoutMs: number, body?: unknown): Promise<T> {
   const signal = AbortSignal.timeout(timeoutMs);
   const request = (async () => {
     const response = await (deps.fetch ?? fetch)(url, {

@@ -3,7 +3,8 @@ import {
   specHash, toWire, verifyDelivery, verifyReceipt,
   type Delivery, type Receipt, type RelayRequest, type RelayResponse, type WireSigned,
 } from "@agentpay/core";
-import type { BuyerOptions } from "./buyer.js";
+import type { LocalAccount } from "viem";
+import type { BuyerCommonOptions } from "./buyer.js";
 import { endpoint, json } from "./http.js";
 import type { BuyerSession, BuyerStore } from "./store.js";
 
@@ -14,14 +15,17 @@ export class BuyerReceiptError extends Error {
   }
 }
 
-export async function relay(deps: BuyerOptions, store: BuyerStore, session: BuyerSession, request: Request): Promise<Response> {
+export async function relay(deps: BuyerCommonOptions, store: BuyerStore, session: BuyerSession, request: Request,
+  voucherSigner: () => LocalAccount | undefined): Promise<Response> {
   const { session: terms, verificationSpec: spec } = session.payment.extensions.agentpay;
   const id = BigInt(session.id);
   const bytes = new Uint8Array(await request.arrayBuffer());
   const seq = (session.requests.at(-1)?.voucher.message.seq ?? 0) + 1;
   const price = BigInt(terms.pricePerRequest);
   const digest = requestHash(request.method, request.url, bytes);
-  const signed = await signVoucher(deps.account, deps.chainId, terms.contract, {
+  const account = voucherSigner();
+  if (!account) throw new Error("Voucher signer is no longer available");
+  const signed = await signVoucher(account, deps.chainId, terms.contract, {
     sessionId: id, seq, cumulativeAmount: BigInt(seq) * price, requestHash: digest,
   });
   const record = { voucher: toWire(signed) };
