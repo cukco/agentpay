@@ -58,6 +58,11 @@ contract MockReputation8004 {
 /// @notice ERC-8004 Identity mock: getMetadata(agentId, "agentWallet") returns the 20-byte wallet.
 contract MockIdentity8004 {
     mapping(uint256 => address) public wallets;
+    mapping(uint256 => string) public tokenURI;
+
+    function setTokenURI(uint256 agentId, string calldata uri) external {
+        tokenURI[agentId] = uri;
+    }
 
     function setAgentWallet(uint256 agentId, address wallet) external {
         wallets[agentId] = wallet;
