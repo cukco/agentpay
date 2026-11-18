@@ -33,7 +33,7 @@ async function main() {
   const rpc = process.env.FUJI_RPC_URL_1;
   const escrow = process.env.AGENTPAY_ESCROW ?? DEPLOYMENTS.fuji.escrow;
   if (!admin || !isAddress(admin) || !isAddress(escrow) || !policyPath || !rpc || !key || !/^0x[0-9a-fA-F]{64}$/.test(key)) {
-    throw new Error("Usage: pnpm --filter @agentpay/buyer setup <admin-address> <policy.json>");
+    throw new Error("Usage: pnpm --filter @agentpay/buyer run setup <admin-address> <policy.json>");
   }
   const input = JSON.parse(await readFile(policyPath, "utf8"));
   if (typeof input.maxPerSession !== "string" || !/^\d+$/.test(input.maxPerSession) ||
