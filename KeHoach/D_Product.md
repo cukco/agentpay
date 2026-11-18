@@ -132,7 +132,7 @@
 ## D7 · H36–H44 · E2E trên Fuji + kịch bản video + dàn ý slide
 
 - [ ] `test/e2e-fuji/`: chạy E1, E2, E4, E9 trên Fuji thật với endpoint public của B (`E2E_TARGET=fuji`). Phiên ngắn: `expiry` 3 phút, `challengeWindow` 30 giây. Mỗi lần chạy in ra link Snowtrace.
-- [ ] **Kịch bản video từng giây** (`KeHoach/Video_KichBan.md`): 8 màn theo SystemDesign §14.5; mỗi màn ghi: thời lượng, màn hình nào, ai thao tác, lệnh gõ, câu thoại (Việt), chú thích chữ trên màn hình.
+- [x] **Kịch bản video từng giây** (`KeHoach/Video_KichBan.md`): 8 màn theo SystemDesign §14.5; mỗi màn ghi: thời lượng, màn hình nào, ai thao tác, lệnh gõ, câu thoại (Việt), chú thích chữ trên màn hình.
 - [ ] **Dàn ý 10 slide** theo §7 file tổng; xin nội dung từ A (slide 6, 7), B (5), C (3).
 
 ## D8 · H44–H48 · Slide nháp 1
@@ -156,3 +156,9 @@
 - [ ] Tập 3 lần có bấm giờ, mỗi người trả lời 1–2 câu Q&A đã soạn.
 - [ ] Nhắc A làm bước dọn bí mật trước khi mở repo public (H66).
 - [ ] Nộp: link repo, video, slide, mô tả. Chụp màn hình xác nhận đã nộp.
+
+## Bàn giao nội dung demo (2026-11-19)
+
+Nhánh `d/demo`: kịch bản 8 màn/180 giây, phụ đề VI/EN, 10 slide HTML + PDF nháp, ảnh Dashboard thật từ Anvil, Q&A và checklist nộp.
+PDF xác nhận 10 trang, đã kiểm overflow từng slide bằng Chromium.
+Chưa có góp ý A/B/C, Google Slides/Canva, quay/thu âm/video cuối, buổi tập pitch hoặc xác nhận nộp. D8/D10/D11/D12 chưa được đánh dấu hoàn tất.
