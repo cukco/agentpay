@@ -66,18 +66,18 @@
 
 ## D4 · H14–H24 · Dashboard khung + trang Luật người mua
 
-- [ ] Kết nối MetaMask (EIP-1193), bắt buộc mạng 43113; đọc địa chỉ Escrow từ `DEPLOYMENTS` (local: `deployments/local.json`).
-- [ ] **Trang Luật người mua** (`src/pages/Rules.tsx`):
+- [x] Kết nối MetaMask (EIP-1193), bắt buộc mạng 43113; đọc địa chỉ Escrow từ `DEPLOYMENTS` (local: `deployments/local.json`).
+- [x] **Trang Luật người mua** (`src/pages/Rules.tsx`):
   - nhập ví người mua → đọc `buyerPolicy`, `bucket`, `availableDaily`, `pendingLoosen`, `pendingAdmin`
   - chưa đăng ký và ví đang kết nối chính là người mua (chế độ Duyệt) → form `registerBuyer(admin, policy)`
   - ví đang kết nối là admin → các nút `tighten`, `proposeLoosen`, `cancelLoosen`, `pauseBuyer`, `setSellerAllowed`, `proposeAdmin` / `cancelAdmin`, `applyLoosen` (khi đã tới giờ). Gửi giao dịch thẳng từ ví admin
   - hiện đồng hồ đếm ngược tới `effectiveAt` của thay đổi đang chờ
-- [ ] Đọc lịch sử sự kiện của người mua (`getLogs` theo đoạn) → bảng "Lịch sử".
-- [ ] Chia thành component nhỏ; số USDC hiển thị dạng `$1.23` (hàm dùng chung).
+- [x] Đọc lịch sử sự kiện của người mua (`getLogs` theo đoạn) → bảng "Lịch sử".
+- [x] Chia thành component nhỏ; số USDC hiển thị dạng `$1.23` (hàm dùng chung).
 
 **Test (vitest + Testing Library)**
-- [ ] Hàm phân loại siết / nới của form khớp đúng `_isTighter` của contract (cùng 10 ca với test của A)
-- [ ] Định dạng tiền, đếm ngược
+- [x] Hàm phân loại siết / nới của form khớp đúng `_isTighter` của contract (cùng 10 ca với test của A)
+- [x] Định dạng tiền, đếm ngược
 
 **Xong khi:** trên anvil, đặt luật → siết → đề xuất nới → hủy, tất cả bằng giao diện.
 
@@ -85,17 +85,17 @@
 
 ## D5 · H24–H34 · Dashboard màn demo + cảnh báo
 
-- [ ] `src/pages/Live.tsx`: chọn phiên → dòng thời gian (mở, từng request, đóng, finalize); bộ đếm PASS / FAIL / INCONCLUSIVE cập nhật mỗi giây từ `GET /v1/sessions/:id` + `/receipts` của Verifier; số dư USDC của người mua và bên bán; điểm uy tín + số người mua khác nhau từ Scorer; link Snowtrace cho mỗi giao dịch.
-- [ ] **Cảnh báo bắt buộc** (SystemDesign §5.8):
+- [x] `src/pages/Live.tsx`: chọn phiên → dòng thời gian (mở, từng request, đóng, finalize); bộ đếm PASS / FAIL / INCONCLUSIVE cập nhật mỗi giây từ `GET /v1/sessions/:id` + `/receipts` của Verifier; số dư USDC của người mua và bên bán; điểm uy tín + số người mua khác nhau từ Scorer; link Snowtrace cho mỗi giao dịch.
+- [x] **Cảnh báo bắt buộc** (SystemDesign §5.8):
   - có `LoosenProposed` hoặc `AdminProposed` đang chờ → băng đỏ + nút `cancelLoosen` / `cancelAdmin` (V-ADM)
   - chi tiêu trong 1 giờ > 50% `dailyCap`
   - phiên mở với bên bán chưa từng dùng (V16)
-- [ ] Bố cục đẹp vừa đủ cho video 1080p (chữ lớn, màu PASS xanh / FAIL đỏ).
+- [x] Bố cục đẹp vừa đủ cho video 1080p (chữ lớn, màu PASS xanh / FAIL đỏ).
 
 **Test (Playwright, `packages/agentpay-dashboard/e2e/`)**
-- [ ] Đặt luật bằng giao diện
-- [ ] `proposeLoosen` → hiện cảnh báo + nút hủy; bấm hủy → cảnh báo mất (V-ADM)
-- [ ] Bấm `pauseBuyer` → trạng thái "Đang dừng"
+- [x] Đặt luật bằng giao diện
+- [x] `proposeLoosen` → hiện cảnh báo + nút hủy; bấm hủy → cảnh báo mất (V-ADM)
+- [x] Bấm `pauseBuyer` → trạng thái "Đang dừng"
 
 ---
 
@@ -156,3 +156,10 @@
 - [ ] Tập 3 lần có bấm giờ, mỗi người trả lời 1–2 câu Q&A đã soạn.
 - [ ] Nhắc A làm bước dọn bí mật trước khi mở repo public (H66).
 - [ ] Nộp: link repo, video, slide, mô tả. Chụp màn hình xác nhận đã nộp.
+
+## Bàn giao Dashboard (2026-11-19)
+
+D4–D5 triển khai trên nhánh `d/dashboard`. 16 test unit/component, build và Playwright trên Anvil đã qua.
+Browser test: đăng ký → siết → đề xuất nới → hủy → pause; contract chặn mua tiếp bằng BuyerIsPaused. Đã kiểm tra layout mobile 390px.
+Màn Live kết nối API đóng băng; chưa xác nhận trọn luồng live với backend thật do build chưa có endpoint receipts/relay.
+Ví test dùng provider EIP-1193, chưa quay với extension MetaMask thật.
