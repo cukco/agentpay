@@ -41,6 +41,8 @@ export interface KeeperDeps {
   chunkSize?: bigint;
   maxRetries?: number;
   retryBaseMs?: number;
+  /** Gas budget for finalize, including ERC-8004 feedback caught by the escrow. Default 1,000,000. */
+  finalizeGas?: bigint;
 }
 
 export interface ActionResult {
@@ -145,6 +147,9 @@ export function createKeeper(deps: KeeperDeps) {
           address: deps.escrow,
           abi: agentPaySessionEscrowAbi,
           functionName: action,
+          // eth_estimateGas can accept the cheaper path where giveFeedback runs out of gas
+          // and Escrow catches the failure. Reserve gas for successful registry writes.
+          gas: action === "finalize" ? (deps.finalizeGas ?? 1_000_000n) : undefined,
           args: [sessionId],
           chain: deps.walletClient.chain,
           account: deps.walletClient.account,
