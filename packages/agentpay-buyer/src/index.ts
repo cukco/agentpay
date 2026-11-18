@@ -2,4 +2,5 @@
 export const COMPONENT = "@agentpay/buyer" as const;
 export * from "./buyer.js";
 export * from "./store.js";
+export * from "./watcher.js";
 export { BuyerReceiptError } from "./request.js";

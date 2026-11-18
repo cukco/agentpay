@@ -1,6 +1,6 @@
 import {
   HEADERS, ROUTES, SessionState, VERIFIER_LIMITS, decodeHeaderJson, parsePaymentRequired, signCloseRequest, specHash, toWire,
-  type CloseSessionResponse, type PaymentRequired, type VerificationSpec,
+  type CloseSessionResponse, type PaymentRequired, type Receipt, type VerificationSpec, type Wire,
 } from "@agentpay/core";
 import { isAddressEqual, type Address, type LocalAccount, type PublicClient, type WalletClient } from "viem";
 import { endpoint, json } from "./http.js";
@@ -28,10 +28,18 @@ export interface BuyerOptions {
   fetch?: typeof fetch;
   /** Adapter for the Verifier's pure check runner. A numeric result uses the core Outcome enum. */
   checks: (input: { spec: VerificationSpec; body: Uint8Array; contentType: string; receivedAt: bigint }) => number | Promise<number>;
+  supportsSpec?: (spec: VerificationSpec) => boolean;
+}
+
+export interface BuyerFetchResult {
+  response: Response;
+  receipt?: Wire<Receipt>;
 }
 
 export interface AgentPayBuyer {
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
+  fetchWithReceipt(input: RequestInfo | URL, init?: RequestInit, maxCap?: bigint): Promise<BuyerFetchResult>;
+  openSession(input: string | URL, options: { cap: bigint; expirySec: number }): Promise<string>;
   close(sessionId: bigint | string): Promise<void>;
 }
 
@@ -76,7 +84,7 @@ export function createAgentPayBuyer(deps: BuyerOptions): AgentPayBuyer {
     await store.save(session);
   }
 
-  async function reusable(payment: PaymentRequired): Promise<BuyerSession | undefined> {
+  async function reusable(payment: PaymentRequired, maxCap?: bigint, allowReuse = true): Promise<BuyerSession | undefined> {
     const { session: terms, verificationSpec } = payment.extensions.agentpay;
     const digest = specHash(verificationSpec);
     const price = BigInt(terms.pricePerRequest);
@@ -98,6 +106,7 @@ export function createAgentPayBuyer(deps: BuyerOptions): AgentPayBuyer {
         await close(saved).catch(() => {});
         throw new Error(`Previous Receipt is unresolved: ${saved.id}`);
       }
+      if (!allowReuse) continue;
       const session = await readSession(deps, terms.contract, saved.id);
       const spent = BigInt(saved.requests.at(-1)?.voucher.message.cumulativeAmount ?? 0);
       if (session.state === SessionState.OPEN && session.expiry > BigInt(deps.clock()) &&
@@ -105,34 +114,58 @@ export function createAgentPayBuyer(deps: BuyerOptions): AgentPayBuyer {
           isAddressEqual(session.seller, terms.seller) && session.sellerAgentId === BigInt(terms.sellerAgentId) &&
           isAddressEqual(session.verifier, verificationSpec.verifier.address) && session.specHash.toLowerCase() === digest &&
           session.pricePerRequest === price && session.cap <= deps.softPolicy.maxPerSession &&
+          (maxCap === undefined || session.cap <= maxCap) &&
           spent + price <= session.cap - session.sessionFee) return saved;
     }
   }
 
+  async function offer(request: Request, response: Response) {
+    if (response.url && new URL(response.url).href !== request.url) throw new Error("Payment requested after a redirect");
+    const header = response.headers.get(HEADERS.PAYMENT_REQUIRED);
+    const payment = parsePaymentRequired(header ? decodeHeaderJson(header) : await response.json());
+    if (new URL(payment.resource.url).href !== request.url) throw new Error("Payment resource does not match the request");
+    const spec = payment.extensions.agentpay.verificationSpec;
+    if (deps.supportsSpec && !deps.supportsSpec(spec)) throw new Error("Buyer checks do not support this verification spec");
+    return payment;
+  }
+
+  async function fetchWithReceipt(input: RequestInfo | URL, init?: RequestInit, maxCap?: bigint): Promise<BuyerFetchResult> {
+    const request = new Request(input, init);
+    request.headers.delete(HEADERS.PAYMENT_SIGNATURE);
+    const response = await fetchHttp(request.clone());
+    if (response.status !== 402) return { response };
+    const payment = await offer(request, response);
+    const funding = maxCap !== undefined && maxCap < deps.defaultCap ? { ...deps, defaultCap: maxCap } : deps;
+    return serialize(async () => {
+      request.signal.throwIfAborted();
+      await precheck(funding, payment, new URL(request.url));
+      request.signal.throwIfAborted();
+      const session = (await reusable(payment, maxCap)) ?? await open(funding, store, payment, fees);
+      try {
+        const result = await relay(deps, store, session, request);
+        return { response: result, receipt: session.requests.at(-1)?.receipt?.message };
+      } catch (error) {
+        if (error instanceof BuyerReceiptError) throw error;
+        await close(session).catch(() => {});
+        if (error instanceof Error && error.name === "TimeoutError") throw new Error(`Receipt deadline exceeded: ${session.id}`);
+        throw error;
+      }
+    });
+  }
+
   return {
-    async fetch(input, init) {
-      const request = new Request(input, init);
-      request.headers.delete(HEADERS.PAYMENT_SIGNATURE);
-      const response = await fetchHttp(request.clone());
-      if (response.status !== 402) return response;
-      const url = new URL(request.url);
-      if (response.url && new URL(response.url).href !== url.href) throw new Error("Payment requested after a redirect");
-      const header = response.headers.get(HEADERS.PAYMENT_REQUIRED);
-      const payment = parsePaymentRequired(header ? decodeHeaderJson(header) : await response.json());
-      if (new URL(payment.resource.url).href !== url.href) throw new Error("Payment resource does not match the request");
+    async fetch(input, init) { return (await fetchWithReceipt(input, init)).response; },
+    fetchWithReceipt,
+    async openSession(input, { cap, expirySec }) {
+      const request = new Request(input);
+      const response = await fetchHttp(request);
+      if (response.status !== 402) throw new Error("Seller did not request payment");
+      const payment = await offer(request, response);
+      const funding = { ...deps, defaultCap: cap, defaultExpirySec: expirySec };
       return serialize(async () => {
-        request.signal.throwIfAborted();
-        await precheck(deps, payment, url);
-        request.signal.throwIfAborted();
-        const session = (await reusable(payment)) ?? await open(deps, store, payment, fees);
-        try {
-          return await relay(deps, store, session, request);
-        } catch (error) {
-          if (error instanceof BuyerReceiptError) throw error;
-          await close(session).catch(() => {});
-          if (error instanceof Error && error.name === "TimeoutError") throw new Error(`Receipt deadline exceeded: ${session.id}`);
-          throw error;
-        }
+        await precheck(funding, payment, new URL(request.url));
+        await reusable(payment, undefined, false);
+        return (await open(funding, store, payment, fees)).id;
       });
     },
     close(id) {
