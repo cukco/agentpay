@@ -19,46 +19,46 @@
 
 ## D2 · H3–H10 · Scorer phần tham khảo (nguồn, probe, danh sách chặn, chứng minh ví)
 
-- [ ] `src/sources/routescan.ts`: lịch sử nhận USDC trên **Avalanche mainnet** của một ví:
+- [x] `src/sources/routescan.ts`: lịch sử nhận USDC trên **Avalanche mainnet** của một ví:
   `GET https://api.routescan.io/v2/network/mainnet/evm/43114/etherscan/api?module=account&action=tokentx&contractaddress=0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E&address=<ví>&sort=asc`
   → số giao dịch nhận, tổng USD, số người gửi khác nhau, tuổi giao dịch đầu tiên. Cache 1 giờ. Lỗi mạng → trả `null` (không tính nguồn này, không làm sập Scorer).
-- [ ] `src/sources/probe.ts`: gọi endpoint của bên bán không kèm thanh toán → phải là 402 hợp lệ (`parsePaymentRequired` + `validateSpec` của core) và `seller` khớp `agentWallet`. Chạy định kỳ mỗi 10 phút, lưu `lastProbe`.
-- [ ] `src/sources/blocklist.ts` + `data/blocklist.json`: danh sách ví OFAC / lừa đảo tĩnh (lấy danh sách địa chỉ EVM công khai của OFAC SDN; ghi nguồn và ngày lấy trong file). Thêm ví `attacker` để demo.
-- [ ] `src/proof.ts`: `POST /v1/sellers/:agentId/wallet-proof` kiểm `personal_sign` của `walletProofMessage(agentId, wallet, issuedAt)` (core), `issuedAt` không quá 10 phút; lưu ví mainnet đã chứng minh. **Chưa chứng minh thì không dùng lịch sử của ví đó.**
-- [ ] `src/score/reference.ts`: điểm tham khảo 0–40 (trần 40, D-A2):
+- [x] `src/sources/probe.ts`: gọi endpoint của bên bán không kèm thanh toán → phải là 402 hợp lệ (`parsePaymentRequired` + `validateSpec` của core) và `seller` khớp `agentWallet`. Chạy định kỳ mỗi 10 phút, lưu `lastProbe`.
+- [x] `src/sources/blocklist.ts` + `data/blocklist.json`: danh sách ví OFAC / lừa đảo tĩnh (lấy danh sách địa chỉ EVM công khai của OFAC SDN; ghi nguồn và ngày lấy trong file). Thêm ví `attacker` để demo.
+- [x] `src/proof.ts`: `POST /v1/sellers/:agentId/wallet-proof` kiểm `personal_sign` của `walletProofMessage(agentId, wallet, issuedAt)` (core), `issuedAt` không quá 10 phút; lưu ví mainnet đã chứng minh. **Chưa chứng minh thì không dùng lịch sử của ví đó.**
+- [x] `src/score/reference.ts`: điểm tham khảo 0–40 (trần 40, D-A2):
   `min(40, 10·log10(1 + số_giao_dịch) + 10·log10(1 + tổng_USD / 100) + min(10, số_tháng_hoạt_động) + (probe đạt ? 5 : 0))`. Ghi công thức này vào README của Scorer.
-- [ ] `src/db.ts` (SQLite): `sellers`, `score_inputs`, `attestations` (SystemDesign §8.2).
+- [x] `src/db.ts` (SQLite): `sellers`, `score_inputs`, `attestations` (SystemDesign §8.2).
 
 **Test — `test/reference.test.ts`, `test/proof.test.ts`, `test/probe.test.ts`** (Routescan giả bằng `fetch` mock)
-- [ ] Điểm tham khảo không bao giờ vượt 40, kể cả với ví rất lớn (V14)
-- [ ] Không chứng minh sở hữu ví → nguồn Routescan không được tính (V14)
-- [ ] Chữ ký chứng minh sai / quá 10 phút → từ chối
-- [ ] Routescan lỗi → điểm vẫn tính được từ nguồn còn lại
-- [ ] Probe: 402 sai định dạng hoặc `seller` khác `agentWallet` → probe thất bại
+- [x] Điểm tham khảo không bao giờ vượt 40, kể cả với ví rất lớn (V14)
+- [x] Không chứng minh sở hữu ví → nguồn Routescan không được tính (V14)
+- [x] Chữ ký chứng minh sai / quá 10 phút → từ chối
+- [x] Routescan lỗi → điểm vẫn tính được từ nguồn còn lại
+- [x] Probe: 402 sai định dạng hoặc `seller` khác `agentWallet` → probe thất bại
 
 ---
 
 ## D3 · H10–H14 · Điểm thật + ký `ScoreAttestation` + API
 
-- [ ] `src/score/real.ts`: đọc sự kiện của Escrow (`SessionOpened` lấy `buyer`, `cap`; `Settled`; `FeedbackGiven`; `EquivocationProven`) + `getSummary(agentId, [escrow], "agentpay", "")` để đối chiếu:
+- [x] `src/score/real.ts`: đọc sự kiện của Escrow (`SessionOpened` lấy `buyer`, `cap`; `Settled`; `FeedbackGiven`; `EquivocationProven`) + `getSummary(agentId, [escrow], "agentpay", "")` để đối chiếu:
   - chỉ tính phiên có `passedAmount ≥ 100000` ($0,10)
   - bỏ phiên có `buyer` = ví `seller` hoặc ví đã chứng minh của bên bán
   - **trung bình theo người mua trước** (mỗi người mua 1 phiếu), rồi mới trung bình giữa các người mua; trọng số trong trần theo `log(passedAmount)` (V13)
   - `n` = số người mua khác nhau
-- [ ] `src/score/combine.ts`: `score = round((k·tham_khảo + n·thật) / (k + n))`, `k = 8`. Chưa có phiên thật → `score = tham_khảo`, `flags` bit 0 = 1.
-- [ ] `src/attest.ts`: `GET /v1/attestation/:agentId?wallet=0x...`:
+- [x] `src/score/combine.ts`: `score = round((k·tham_khảo + n·thật) / (k + n))`, `k = 8`. Chưa có phiên thật → `score = tham_khảo`, `flags` bit 0 = 1.
+- [x] `src/attest.ts`: `GET /v1/attestation/:agentId?wallet=0x...`:
   - đọc `identity.getMetadata(agentId, "agentWallet")`; khác `wallet` → **409, không ký** (V15)
   - ví trong blocklist → `flags` bit 1 = 1 (vẫn ký, để contract chặn bằng `SellerFlagged`)
   - `validUntil = now + 3000` (dưới trần 3.600 của contract, chừa lệch giờ)
   - ký bằng `signScoreAttestation` (core, domain `"AgentPay Scorer"`) với `SCORER_PRIVATE_KEY`
-- [ ] `GET /v1/score/:agentId` → `ScoreResponse` (cho dashboard).
-- [ ] `createApp({ db, publicClient, mainnetFetch, clock, signer })`, cổng 8788.
+- [x] `GET /v1/score/:agentId` → `ScoreResponse` (cho dashboard).
+- [x] `createApp({ db, publicClient, mainnetFetch, clock, signer })`, cổng 8788.
 
 **Test — `test/real.test.ts`, `test/attest.test.ts`**
-- [ ] 50 phiên PASS từ 1 người mua → tính như 1 phiếu (V13)
-- [ ] Phiên < $0,10 bị bỏ; phiên do ví của bên bán mua bị bỏ (V13)
-- [ ] Ví OFAC → `flags & 2`; `wallet` không khớp `agentWallet` → 409 (V15)
-- [ ] Attestation do Scorer ký được Escrow trên anvil chấp nhận (`openWithAuthorization` thành công); để quá 1 giờ → `AttestationExpired` (V-SC)
+- [x] 50 phiên PASS từ 1 người mua → tính như 1 phiếu (V13)
+- [x] Phiên < $0,10 bị bỏ; phiên do ví của bên bán mua bị bỏ (V13)
+- [x] Ví OFAC → `flags & 2`; `wallet` không khớp `agentWallet` → 409 (V15)
+- [x] Attestation do Scorer ký được Escrow trên anvil chấp nhận (`openWithAuthorization` thành công); để quá 1 giờ → `AttestationExpired` (V-SC)
 
 **Bàn giao H12–H14 cho A, C:** Scorer chạy local, C dùng trong Buyer SDK.
 
@@ -156,3 +156,10 @@
 - [ ] Tập 3 lần có bấm giờ, mỗi người trả lời 1–2 câu Q&A đã soạn.
 - [ ] Nhắc A làm bước dọn bí mật trước khi mở repo public (H66).
 - [ ] Nộp: link repo, video, slide, mô tả. Chụp màn hình xác nhận đã nộp.
+
+## Bàn giao nhánh d/scorer (2026-11-19)
+
+D2–D3 đã triển khai; 18 test gồm API, nguồn và Anvil. Xem README package.
+Scorer đọc sự kiện mở/feedback và trạng thái phiên cuối tại cùng một block để bao gồm settlement, resolution và equivocation.
+Snapshot OFAC có nguồn/hash; ví attacker được thêm qua ATTACKER_ADDRESS khi có địa chỉ demo.
+Chưa công bố endpoint public hoặc bàn giao qua tin nhắn cho A/C.
