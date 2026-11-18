@@ -1,9 +1,9 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Delivery, PaymentRequired, Receipt, Voucher, WireSigned } from "@agentpay/core";
 import type { Address } from "viem";
+import { writePrivateJson } from "./files.js";
 
 export interface BuyerRequestRecord {
   voucher: WireSigned<Voucher>;
@@ -64,15 +64,7 @@ export function createFileBuyerStore(directory = join(homedir(), ".agentpay", "s
       return sessions.filter(session => session !== undefined);
     },
     async save(session) {
-      const target = path(session.id);
-      const temporary = `${target}.${randomUUID()}.tmp`;
-      await mkdir(directory, { recursive: true, mode: 0o700 });
-      try {
-        await writeFile(temporary, JSON.stringify(session), { flag: "wx", mode: 0o600 });
-        await rename(temporary, target);
-      } finally {
-        await rm(temporary, { force: true });
-      }
+      await writePrivateJson(path(session.id), session);
     },
   };
 }
