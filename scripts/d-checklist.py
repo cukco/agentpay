@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prepare D1's exact §11.0 checklist; --apply creates missing GitHub resources.
 
-Optional --assignees A=user1,B=user2,C=user3,D=user4. Existing issues are never overwritten.
+Optional --assignees A=user1,B=user2,C=user3,D=user4. Existing issue content is preserved; supplied assignees are added idempotently.
 """
 import argparse
 import json
@@ -60,9 +60,16 @@ if args.apply:
         name = f'M{n}'
         if name not in milestones:
             milestones[name] = gh('api', f'{base}/milestones', body={'title': name})['number']
-    existing = gh('issue', 'list', '--repo', args.repo, '--state', 'all', '--limit', '1000', '--json', 'title,url')
+    existing = gh('issue', 'list', '--repo', args.repo, '--state', 'all', '--limit', '1000', '--json', 'title,url,number,assignees')
     urls = {x['title']: x['url'] for x in existing}
+    by_title = {x['title']: x for x in existing}
     for row in rows:
+        owner = row['labels'][0]
+        old = by_title.get(row['title'])
+        if old and owner in assignees and assignees[owner].lower() not in {a['login'].lower() for a in old['assignees']}:
+            updated = gh('api', f"{base}/issues/{old['number']}/assignees", body={'assignees': [assignees[owner]]})
+            if assignees[owner].lower() not in {a['login'].lower() for a in updated['assignees']}:
+                raise RuntimeError(f"Assignee was not added to issue {old['number']}")
         if row['title'] not in urls:
             payload = {**row, 'milestone': milestones[row['milestone']]}
             owner = row['labels'][0]

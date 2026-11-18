@@ -9,11 +9,14 @@
 ## D1 · H0–H3 · Faucet ✅ · Issues (làm ngay đầu H3, 30 phút)
 
 - [x] Tạo nhãn trên GitHub: `A`, `B`, `C`, `D`, `contract`, `security`, `e2e`, `demo`, `bug`; milestone `M1`…`M6`.
-- [ ] Mỗi dòng của SystemDesign §11.0 là **1 issue**: tiêu đề `[V#] mô tả ngắn`; nội dung: cơ chế xử lý, test bắt buộc (copy từ file kế hoạch của người phụ trách), người phụ trách. Gắn nhãn + milestone.
+- [x] Mỗi dòng của SystemDesign §11.0 là **1 issue**: tiêu đề `[V#] mô tả ngắn`; nội dung: cơ chế xử lý, test bắt buộc (copy từ file kế hoạch của người phụ trách), người phụ trách. Gắn nhãn + milestone.
 - [x] Issue "Standup log" (A ghi), issue "Demo checklist" (D giữ).
 - [ ] Mỗi sáng xin lại USDC ở faucet.circle.com cho `buyer-auto`, `buyer-main`, `attacker`.
 
 **Xong khi:** mỗi dòng §11.0 có 1 issue đúng người.
+
+
+Cập nhật 19/11/2026: 31 issue đã gán đúng GitHub account từ tác giả commit: A=`cukco`, B=`huji4868`, C=`Nguyencongduoc`, D=`huyyhoangg11`. Đã kiểm tra Fuji: buyer-auto 39,76 USDC, buyer-main và attacker mỗi ví 40 USDC; chưa xin faucet lại. Attacker hiện thiếu AVAX nếu cần gửi giao dịch.
 
 ---
 

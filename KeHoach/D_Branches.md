@@ -22,13 +22,14 @@ nhóm review và tích hợp. Các nhánh xuất phát từ `build`, nhập ph�
 
 ## Trạng thái bàn giao
 
-- D1: đã tạo 31 issue, labels và milestones; còn mapping username để gán người,
-  địa chỉ ví/faucet và hoạt động standup của nhóm.
+- D1: đã tạo 31 issue, labels, milestones và gán đúng A/B/C/D theo tài khoản GitHub.
+  Ví demo đã có cấu hình và USDC; faucet định kỳ/standup chưa thực hiện.
 - D2–D3: 18 test Scorer; cần A/C review quyền liên kết ví ở [#54](https://github.com/cukco/agentpay/issues/54).
 - D4–D5: 16 test unit/component + Playwright chạy với Escrow trên Anvil; Live cần
   service B thật để xác nhận end-to-end.
-- D6–D7: 7 kịch bản chạy trên local Anvil; E1/E3/E5, harness fork và 3 lượt Fuji
-  chưa hoàn tất. Không xem CI local là đạt mốc M4/Fuji.
+- D6–D7: SDK C đã ghép, 9 kịch bản local; E3/E5 dùng Verifier đối kháng có kiểm soát.
+  Harness fork với USDC/ERC-8004 thật đã chạy qua mở/settle/feedback. E1, relay B và
+  3 lượt Fuji toàn hệ thống còn thiếu; chưa đạt M4/Fuji.
 - D8/D10/D11: 10 slide HTML/PDF nháp, kịch bản 180 giây, phụ đề VI/EN, Q&A;
   đã nhận slide 3 và 4 clip C10, chọn 2 clip lên slide 4. Chưa có phim cuối/thu âm.
 - D9: đã kiểm tra tự động và ghi lỗi [#52](https://github.com/cukco/agentpay/issues/52),
