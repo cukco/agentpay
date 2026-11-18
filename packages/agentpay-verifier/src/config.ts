@@ -1,0 +1,47 @@
+import { DEPLOYMENTS } from "@agentpay/core";
+import { z } from "zod";
+
+const httpUrl = z.string().url().refine(value => /^https?:\/\//i.test(value), "Expected HTTP(S) URL");
+const bytes32 = z.string().regex(/^0x[0-9a-fA-F]{64}$/);
+const configSchema = z.object({
+  VERIFIER_PRIVATE_KEY: bytes32,
+  FUJI_RPC_URL_1: httpUrl,
+  FUJI_RPC_URL_2: httpUrl,
+  AVAX_MAINNET_RPC_URL_1: httpUrl,
+  AVAX_MAINNET_RPC_URL_2: httpUrl,
+  AGENTPAY_ESCROW: z.string().regex(/^0x[0-9a-fA-F]{40}$/).refine(value => !/^0x0{40}$/.test(value)),
+  AGENTPAY_ESCROW_START_BLOCK: z.string().regex(/^\d+$/).optional(),
+  VERIFIER_BODY_KEY: z.string().regex(/^(?:0x)?[0-9a-fA-F]{64}$/),
+  VERIFIER_DB: z.string().min(1).default("./verifier.db"),
+  PORT: z.coerce.number().int().min(1).max(65535).default(8787),
+});
+
+export function loadConfig(env: NodeJS.ProcessEnv) {
+  const parsed = configSchema.safeParse(env);
+  if (!parsed.success) {
+    throw new Error("Missing or invalid Verifier configuration: " +
+      parsed.error.issues.map(issue => issue.path.join(".")).join(", "));
+  }
+  const data = parsed.data;
+  return {
+    privateKey: data.VERIFIER_PRIVATE_KEY as `0x${string}`,
+    fuji: [data.FUJI_RPC_URL_1, data.FUJI_RPC_URL_2] as const,
+    mainnet: [data.AVAX_MAINNET_RPC_URL_1, data.AVAX_MAINNET_RPC_URL_2] as const,
+    escrow: data.AGENTPAY_ESCROW as `0x${string}`,
+    startBlock: data.AGENTPAY_ESCROW_START_BLOCK !== undefined
+      ? BigInt(data.AGENTPAY_ESCROW_START_BLOCK)
+      : defaultStartBlock(data.AGENTPAY_ESCROW),
+    bodyKey: Buffer.from(data.VERIFIER_BODY_KEY.replace(/^0x/, ""), "hex"),
+    databasePath: data.VERIFIER_DB,
+    port: data.PORT,
+  };
+}
+
+/**
+ * Without an explicit start block, index from the known Fuji deployment block so sessions opened before the
+ * Verifier's first run are not skipped. Unknown escrow addresses fall back to the chain tip (sync.ts).
+ */
+export function defaultStartBlock(escrow: string): bigint | undefined {
+  const fuji = DEPLOYMENTS.fuji;
+  return escrow.toLowerCase() === fuji.escrow.toLowerCase() ? fuji.deployBlock : undefined;
+}

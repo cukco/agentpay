@@ -59,6 +59,9 @@ export type ApiErrorCode =
   | "NONCE_MISMATCH"
   | "AUTH_EXPIRED"
   | "ALREADY_SUBMITTED"
+  | "AUTH_VALUE_MISMATCH" // authorization.value != params.cap
+  | "BAD_AUTH_SIG" // EIP-3009 signature does not recover to authorization.from
+  | "INSUFFICIENT_BALANCE" // buyer USDC balance < cap
   | "CHAIN_ERROR"
   | "UPSTREAM_ERROR"
   | "INTERNAL";
