@@ -1,5 +1,5 @@
 import {
-  CHAIN_ID, NETWORK, Outcome, SessionState, ZERO_HASH, bodyHash, fromWire, signDelivery, signReceipt,
+  CHAIN_ID, NETWORK, Outcome, SessionState, VERIFIER_LIMITS, ZERO_HASH, bodyHash, fromWire, signCloseRequest, signDelivery, signReceipt,
   sessionId as computeSessionId, signReceiveAuthorization, signScoreAttestation, specHash, toWire, verifyCloseRequest,
   type CloseRequest, type CloseSessionRequest, type FacilitatorRequest, type PaymentRequired, type RelayRequest, type Voucher,
 } from "@agentpay/core";
@@ -42,7 +42,8 @@ function fixture() {
   const config = { active: true, wallet: seller.address, endpoint: url, fee: () => 40_000n, state: SessionState.OPEN,
     timeout: false, badHash: false, wrongReceiptSigner: false, wrongDeliverySigner: false, badScorer: false, paid: true,
     wrongSettleId: false };
-  const chainSession = () => ({ state: config.state, buyer: account.address, voucherSigner: account.address,
+  let voucherSigner = account.address;
+  const chainSession = () => ({ state: config.state, buyer: account.address, voucherSigner,
     seller: seller.address, sellerAgentId: 12n, verifier: verifier.address, expiry: BigInt(now + 3600),
     cap: 1_000_000n, sessionFee: 40_000n, specHash: specHash(spec), pricePerRequest: 10_000n });
   const getSession = vi.fn(async () => chainSession());
@@ -62,6 +63,10 @@ function fixture() {
   let settleCount = 0;
   let lastId: string | undefined;
   let closeCount = 0;
+  const closeResponse = vi.fn(async (id: string) => {
+    config.state = SessionState.CLOSING;
+    return Response.json({ sessionId: id, txHash: ZERO_HASH, kind: "closeSession" });
+  });
   const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
     const request = input instanceof Request ? input : new Request(input, init);
     const uri = new URL(request.url);
@@ -75,6 +80,7 @@ function fixture() {
     if (uri.hostname === "facilitator.example") {
       const requestBody = await request.json() as FacilitatorRequest;
       const { from, nonce } = requestBody.paymentPayload.payload.authorization;
+      voucherSigner = requestBody.paymentPayload.payload.params.voucherSigner;
       lastId = computeSessionId(from, nonce).toString();
       settleCount++;
       return Response.json({ success: true, sessionId: config.wrongSettleId ? "0" : lastId });
@@ -82,11 +88,10 @@ function fixture() {
     if (uri.pathname.endsWith("/close")) {
       const body = await request.json() as CloseSessionRequest;
       const message = fromWire<CloseRequest>("CloseRequest", body.closeRequest.message);
-      expect(message).toEqual({ sessionId: BigInt(lastId!), deadline: BigInt(options.clock() + 60) });
+      expect(message).toEqual({ sessionId: BigInt(lastId!), deadline: BigInt(options.clock() + VERIFIER_LIMITS.CLOSE_REQUEST_SLA_SEC) });
       expect(await verifyCloseRequest(chainId, escrow, { message, signature: body.closeRequest.signature }, account.address)).toBe(true);
       closeCount++;
-      config.state = SessionState.CLOSING;
-      return Response.json({ sessionId: lastId, txHash: ZERO_HASH, kind: "closeSession" });
+      return closeResponse(lastId!);
     }
     if (config.timeout) return new Promise<Response>(() => {});
     const { voucher } = await request.json() as RelayRequest;
@@ -109,8 +114,29 @@ function fixture() {
     scorerUrl: "https://scorer.example", facilitatorUrl: "https://facilitator.example", clock: () => now,
     checks: () => Outcome.PASS, store, fetch,
   };
-  return { options, payment, spec, config, getSession, chainSession, signed, writeContract, readContract, store,
+  return { options, payment, spec, config, getSession, chainSession, signed, writeContract, readContract, store, closeResponse,
     settlements: () => settleCount, closes: () => closeCount, id: () => lastId! };
+}
+
+function mockApproval(clock: () => number) {
+  return vi.spyOn(approvalServer, "requestApproval").mockImplementation(async review => {
+    if (review.kind === "close") {
+      const deadline = BigInt(clock() + VERIFIER_LIMITS.CLOSE_REQUEST_SLA_SEC);
+      const { signature } = await signCloseRequest(account, chainId, escrow, { sessionId: BigInt(review.sessionId), deadline });
+      return { signature, deadline };
+    }
+    const deadline = BigInt(clock() + 120);
+    const { signature } = await signReceiveAuthorization(account, chainId, usdc, {
+      from: account.address, to: escrow, nonce: review.nonce, value: BigInt(review.params.cap),
+      validAfter: 0n, validBefore: deadline,
+    });
+    return { signature, deadline };
+  });
+}
+
+function approveBuyer(options: BuyerOptions) {
+  const { account: _account, walletClient: _walletClient, ...common } = options;
+  return createAgentPayBuyer({ ...common, mode: "approve", buyerAddress: account.address, onApprovalUrl: () => {} });
 }
 
 describe("settled session visibility", () => {
@@ -204,17 +230,9 @@ describe("settled session visibility", () => {
   it("stops when an approved session has the wrong voucher signer", async () => {
     vi.useFakeTimers();
     const f = fixture();
-    const approve = vi.spyOn(approvalServer, "requestApproval").mockImplementation(async review => {
-      if (review.kind !== "open") throw new Error("Unexpected close approval");
-      const deadline = BigInt(now + 120);
-      const { signature } = await signReceiveAuthorization(account, chainId, usdc, {
-        from: account.address, to: escrow, nonce: review.nonce, value: BigInt(review.params.cap),
-        validAfter: 0n, validBefore: deadline,
-      });
-      return { signature, deadline };
-    });
-    const { account: _account, walletClient: _walletClient, ...common } = f.options;
-    const buyer = createAgentPayBuyer({ ...common, mode: "approve", buyerAddress: account.address, onApprovalUrl: () => {} });
+    const approve = mockApproval(f.options.clock);
+    f.getSession.mockResolvedValueOnce(f.chainSession());
+    const buyer = approveBuyer(f.options);
     await expect(buyer.openSession(url, funding)).rejects.toThrow("during settlement");
     expect(approve).toHaveBeenCalledTimes(1);
     expect(f.getSession).toHaveBeenCalledTimes(1);
@@ -232,6 +250,101 @@ describe("settled session visibility", () => {
     const stored = await f.store.get(f.id());
     expect(stored?.status).toBe("stopped");
     expect(stored?.settleConfirmed).toBeUndefined();
+  });
+});
+
+describe.each(["auto", "approve"] as const)("Buyer close in %s mode", mode => {
+  const timeoutMs = VERIFIER_LIMITS.CLOSE_REQUEST_SLA_SEC * 1000;
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  async function openedSession() {
+    vi.useFakeTimers();
+    const f = fixture();
+    const approve = mode === "approve" ? mockApproval(f.options.clock) : undefined;
+    const buyer = mode === "approve" ? approveBuyer(f.options) : createAgentPayBuyer(f.options);
+    const id = await buyer.openSession(url, { cap: 1_000_000n, expirySec: 3600 });
+    expect(vi.getTimerCount()).toBe(mode === "approve" ? 1 : 0);
+    f.getSession.mockClear();
+    f.readContract.mockClear();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(ms => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new DOMException("HTTP deadline expired", "TimeoutError")), ms);
+      return controller.signal;
+    });
+    return { ...f, buyer, id, approve, timeout };
+  }
+
+  it("accepts a valid response after the old 5-second deadline", async () => {
+    const f = await openedSession();
+    f.closeResponse.mockImplementation(async id => {
+      await new Promise(resolve => setTimeout(resolve, 6000));
+      return Response.json({ sessionId: id, txHash: ZERO_HASH });
+    });
+    const finished = vi.fn();
+    const closing = f.buyer.close(f.id).then(finished, error => error);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(finished).not.toHaveBeenCalled();
+    expect(f.closes()).toBe(1);
+    expect(f.timeout).toHaveBeenCalledExactlyOnceWith(timeoutMs);
+    expect(vi.getTimerCount()).toBe(2); // HTTP deadline and response delay. Approval's signer expiry was cleared.
+    expect((await f.store.get(f.id))?.status).toBe("stopped");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await closing).toBeUndefined();
+    expect(finished).toHaveBeenCalledOnce();
+    expect(f.getSession).toHaveBeenCalledTimes(1);
+    expect((await f.store.get(f.id))?.status).toBe("closing");
+    expect(f.approve?.mock.calls.map(([review]) => review.kind) ?? []).toEqual(mode === "approve" ? ["open", "close"] : []);
+  });
+
+  it.each([
+    { name: "CLOSING", state: SessionState.CLOSING, status: "closing" },
+    { name: "SETTLED", state: SessionState.SETTLED, status: "stopped" },
+    { name: "OPEN", state: SessionState.OPEN, status: "stopped", unconfirmed: true },
+    { name: "NONE", state: SessionState.NONE, status: "stopped", unconfirmed: true },
+    { name: "an RPC error", state: SessionState.OPEN, status: "stopped", unconfirmed: true },
+  ])("reconciles timeout followed by $name", async ({ name, state, status, unconfirmed }) => {
+    const f = await openedSession();
+    f.closeResponse.mockImplementation(() => {
+      f.config.state = state;
+      if (name === "an RPC error") f.getSession.mockRejectedValueOnce(new Error("RPC unavailable"));
+      return new Promise<Response>(() => {});
+    });
+    const closing = f.buyer.close(f.id).catch(error => error);
+    await vi.advanceTimersByTimeAsync(timeoutMs - 1);
+    expect(f.getSession).toHaveBeenCalledTimes(1);
+    expect(f.closes()).toBe(1);
+    expect(vi.getTimerCount()).toBe(1); // Only the HTTP deadline remains.
+    await vi.advanceTimersByTimeAsync(1);
+    if (unconfirmed) {
+      expect(await closing).toMatchObject({ message: `Session close is unconfirmed: ${f.id}` });
+    } else {
+      expect(await closing).toBeUndefined();
+    }
+    const read = expect.objectContaining({ functionName: "getSession", address: escrow, args: [BigInt(f.id)] });
+    expect(f.readContract.mock.calls).toEqual([[read], [read]]);
+    expect(f.closes()).toBe(1);
+    expect((await f.store.get(f.id))?.status).toBe(status);
+    if (!unconfirmed) {
+      await f.buyer.close(f.id);
+      expect(f.closes()).toBe(1);
+      expect((await f.store.get(f.id))?.status).toBe(status);
+    }
+  });
+
+  it.each(["ID", "hash"])("rejects a successful HTTP response with a wrong %s", async field => {
+    const f = await openedSession();
+    f.closeResponse.mockResolvedValueOnce(Response.json({
+      sessionId: field === "ID" ? "0" : f.id, txHash: field === "hash" ? "0x12" : ZERO_HASH,
+    }));
+    await expect(f.buyer.close(f.id)).rejects.toThrow("Invalid close response");
+    expect(f.closes()).toBe(1);
+    expect(f.getSession).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(1);
+    expect((await f.store.get(f.id))?.status).toBe("stopped");
   });
 });
 

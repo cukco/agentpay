@@ -5,7 +5,7 @@ import {
 import { isAddress, isAddressEqual, type Address, type LocalAccount, type PublicClient, type WalletClient } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { requestApproval } from "./approve/server.js";
-import { endpoint, json } from "./http.js";
+import { endpoint, HttpTimeoutError, json } from "./http.js";
 import { open, readSession } from "./open.js";
 import { precheck } from "./precheck.js";
 import { BuyerReceiptError, relay } from "./request.js";
@@ -56,6 +56,11 @@ export interface AgentPayBuyer {
   fetchWithReceipt(input: RequestInfo | URL, init?: RequestInit, maxCap?: bigint): Promise<BuyerFetchResult>;
   openSession(input: string | URL, options: { cap: bigint; expirySec: number }): Promise<string>;
   close(sessionId: bigint | string): Promise<void>;
+}
+
+function confirmedCloseStatus(state: SessionState | undefined): "closing" | "stopped" | undefined {
+  if (state === SessionState.CLOSING || state === SessionState.CHALLENGED) return "closing";
+  if (state === SessionState.SETTLED || state === SessionState.REFUNDED) return "stopped";
 }
 
 /** Use one Buyer instance per account and store. */
@@ -142,16 +147,33 @@ export function createAgentPayBuyer(deps: BuyerModeOptions): AgentPayBuyer {
     }
     if ((manualApprove && !awaitingConfirmedSession) ||
         (awaitingConfirmedSession && onchain.state !== SessionState.OPEN)) await stop();
-    if (onchain.state !== SessionState.OPEN) return;
+    if (onchain.state !== SessionState.OPEN) {
+      const status = confirmedCloseStatus(onchain.state);
+      if (status && session.status !== status) {
+        session.status = status;
+        await store.save(session);
+      }
+      return;
+    }
     if (deps.mode === "auto") {
       const message = { sessionId: BigInt(session.id), deadline: BigInt(deps.clock() + VERIFIER_LIMITS.CLOSE_REQUEST_SLA_SEC) };
       signed = await signCloseRequest(deps.account, deps.chainId, terms.contract, message);
     }
-    const result = await json<CloseSessionResponse>(deps, endpoint(spec.verifier.endpoint, ROUTES.verifier.close(session.id)), 5000, {
-      closeRequest: toWire(signed!),
-    });
-    if (result.sessionId !== session.id || !/^0x[0-9a-fA-F]{64}$/.test(result.txHash)) throw new Error("Invalid close response");
-    session.status = "closing";
+    let status: "closing" | "stopped" = "closing";
+    try {
+      const result = await json<CloseSessionResponse>(deps, endpoint(spec.verifier.endpoint, ROUTES.verifier.close(session.id)),
+        VERIFIER_LIMITS.CLOSE_REQUEST_SLA_SEC * 1000, { closeRequest: toWire(signed!) });
+      if (result?.sessionId !== session.id || typeof result.txHash !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(result.txHash)) {
+        throw new Error("Invalid close response");
+      }
+    } catch (error) {
+      if (!(error instanceof HttpTimeoutError)) throw error;
+      const reconciled = await readSession(deps, terms.contract, session.id).catch(() => undefined);
+      const confirmed = confirmedCloseStatus(reconciled?.state);
+      if (!confirmed) throw new Error(`Session close is unconfirmed: ${session.id}`, { cause: error });
+      status = confirmed;
+    }
+    session.status = status;
     await store.save(session);
   }
 
