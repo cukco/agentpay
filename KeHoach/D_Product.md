@@ -184,18 +184,21 @@ QA-03 bổ sung: liên kết ví mainnet khác cần chữ ký cho phép từ ag
 header X-AgentPay-Wallet-Authorization; body API/core giữ nguyên. Chữ ký ràng buộc agent,
 ví đích, thời gian, chain và escrow. Xóa proof legacy chưa có xác thực; A/C cần review
 cách tích hợp header trước public rollout. Xem README và regression test.
+
 ## Bàn giao Dashboard (2026-11-19)
 
 D4–D5 triển khai trên nhánh `d/dashboard`. 16 test unit/component, build và Playwright trên Anvil đã qua.
 Browser test: đăng ký → siết → đề xuất nới → hủy → pause; contract chặn mua tiếp bằng BuyerIsPaused. Đã kiểm tra layout mobile 390px.
 Màn Live kết nối API đóng băng; chưa xác nhận trọn luồng live với backend thật do build chưa có endpoint receipts/relay.
 Ví test dùng provider EIP-1193, chưa quay với extension MetaMask thật.
+
 ## Tiến độ D1 (2026-11-19)
 
 Đã tạo 31 issue (#13–#43), nhãn và M1–M6. Xem `D_Issues.md`.
 Mỗi dòng §11.0 có issue chứa test, người phụ trách theo vai A/B/C/D.
 Chưa gán GitHub assignee vì chưa có mapping username; chưa xin faucet do chưa có địa chỉ ví của người dùng.
 Script `scripts/d-checklist.py --apply` chỉ tạo tài nguyên còn thiếu, không ghi đè issue hiện có.
+
 ## Bàn giao nội dung demo (2026-11-19)
 
 Nhánh `d/demo`: kịch bản 8 màn/180 giây, phụ đề VI/EN, 10 slide HTML + PDF nháp, ảnh Dashboard thật từ Anvil, Q&A và checklist nộp.
