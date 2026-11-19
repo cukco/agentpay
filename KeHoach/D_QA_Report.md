@@ -6,13 +6,14 @@ Ngày: 2026-11-19. Đây chưa phải buổi bug bash 4 giờ của cả nhóm.
 
 | Phần | Kết quả |
 |---|---|
-| Scorer D2–D3 | 18/18 test, gồm chữ ký được escrow thật chấp nhận trên Anvil và hết hạn bị từ chối |
+| Scorer D2–D3 | 22/22 test, gồm chữ ký được escrow thật chấp nhận trên Anvil và hết hạn bị từ chối |
 | Core H6 của C | 60/60; vector tái sinh không đổi |
 | Foundry | `forge test -q` thành công; CI PR #45 xanh |
 | Dashboard D4–D5 | 16/16 unit/component, build thành công; Playwright đăng ký/siết/nới/hủy/pause và chặn mua sau pause |
-| E2E | E2, E4, E6, E7, E8, E9, E10 đã chạy; E1/E3/E5 TODO |
+| E2E | E2–E10 đã chạy; E3/E5 dùng SDK thật + Verifier đối kháng có kiểm soát; E1 TODO |
 | Facilitator sau bản sửa | 9/9 test, gồm 5 ca Anvil và 2 ca lỗi khác instance |
-| Fuji | Chưa chạy; không công bố 3 lần xanh hoặc tag demo |
+| Fuji fork | Đăng ký ERC-8004, mở qua HTTP Scorer/Facilitator, Keeper settle và feedback registry thật đã qua |
+| Fuji testnet | Đã đọc số dư ví; chưa chạy full E2E, không công bố 3 lần xanh hoặc tag demo |
 
 ## Lỗi tìm được và sửa
 
@@ -36,12 +37,13 @@ Playwright đã chạy lại thành công cùng kiểm tra pause và mobile.
 
 ## Các điểm phải xử lý trước phát hành
 
-- [QA-03 — cần review quyền liên kết ví](https://github.com/cukco/agentpay/issues/54): giao diện wallet-proof chỉ có chữ ký của mainnetWallet, không có xác thực caller là
-  ERC-8004 owner. Đó là API đã đóng băng; A/C cần quyết định bổ sung chứng minh cả hai ví
-  trước khi coi việc liên kết ví là owner-authorized. Hiện chưa thay schema trong PR Scorer.
+- [QA-03](https://github.com/cukco/agentpay/issues/54): đã bổ sung chữ ký cho phép của
+  agentWallet hiện tại qua header `X-AgentPay-Wallet-Authorization` khi liên kết ví khác.
+  Body core giữ nguyên. Chữ ký ràng buộc agent, ví đích, thời gian, chain/escrow; proof
+  legacy chưa xác thực bị xóa. Có 4 test hồi quy mới; A/C cần review cách client tích hợp.
 - Scorer quét lại lịch sử theo chunk; cần index tăng dần và giới hạn tải khi public.
-- E1/E3/E5 chưa có đủ đường relay/checks/checkpoint/SDK trên build; M4 chưa đạt.
-- D6 chưa có harness fork với token/registries Fuji thật. Test hiện dùng real escrow + mocks.
+- SDK C đã ghép vào d/e2e; E3/E5 đã kiểm tra với Verifier test. E1 và luồng relay/checks/checkpoint thật của B còn thiếu; M4 chưa đạt.
+- Harness fork đã có và chạy qua với token/registries Fuji thật. Bộ 9 kịch bản local vẫn dùng token/registry mock; không đánh đồng với full stack trên fork.
 - Chưa có service public, ví funded và MetaMask thật để quay demo end-to-end.
 
 ## Buổi bug bash của nhóm (chưa thực hiện)
@@ -55,3 +57,15 @@ Playwright đã chạy lại thành công cùng kiểm tra pause và mobile.
 
 Mỗi lỗi mới: mô tả trigger, commit, steps, expected/actual, log đã che dữ liệu nhạy cảm,
 độ nghiêm trọng và test hồi quy. Chỉ đề nghị A tag v0.1.0-demo sau E2E Fuji xanh 3 lần.
+
+## QA-04 — Keeper settle thành công nhưng mất feedback
+
+Issue [#55](https://github.com/cukco/agentpay/issues/55). Trên fork Fuji, RPC ước lượng gas
+cho nhánh `_giveFeedback` bị lỗi nhưng được Escrow bắt lại. Kết quả: số dư settle đúng,
+`FeedbackGiven.ok=false`, summary count=0. Cấp budget finalize 1.000.000 gas cho kết quả
+`ok=true`, count=1 và value=100. Keeper hiện dùng budget này (cấu hình `finalizeGas`);
+refund/expireChallenge giữ cơ chế ước lượng cũ. Gas không dùng không bị tính phí.
+
+Xác minh: 12 test Keeper đạt; regression fork trong d/e2e buộc feedback thật thành công.
+Bộ CI-equivalent của nhánh tích hợp đạt 24/24 task build/test. Chưa thay đổi dịch vụ đang
+chạy trên Fuji; A cần review gas budget trước cập nhật Keeper dùng chung.
