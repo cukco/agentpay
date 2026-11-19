@@ -380,17 +380,15 @@ export function createRuntime(o: RuntimeOptions) {
         attempt++
       ) {
         let response: Response | undefined;
+        const timeout = AbortSignal.timeout(
+          Math.max(1, Math.ceil(deadline - performance.now())),
+        );
         try {
           response = await o.fetch(input.request.url, {
             method: input.request.method,
             headers,
             body: body.length ? body : undefined,
-            signal: AbortSignal.any([
-              controller.signal,
-              AbortSignal.timeout(
-                Math.max(1, Math.ceil(deadline - performance.now())),
-              ),
-            ]),
+            signal: AbortSignal.any([controller.signal, timeout]),
           });
           const raw = response.headers.get(HEADERS.DELIVERY);
           let signed: Signed<Delivery> | undefined;
@@ -431,6 +429,9 @@ export function createRuntime(o: RuntimeOptions) {
           receivedAt = BigInt(clock());
           break;
         } catch (error) {
+          // The delivery deadline passed. Timers can fire a millisecond before performance.now() reaches the
+          // deadline, so never treat that as a second attempt.
+          if (timeout.aborted) break;
           if (error instanceof BodyTooLarge) {
             checked = {
               outcome: Outcome.FAIL,
