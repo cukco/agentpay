@@ -53,7 +53,7 @@ Với ví auto, đưa `BUYER_AUTO_PRIVATE_KEY` và `FUJI_RPC_URL_1` vào môi tr
 {
   "maxPerSession": "5000000",
   "dailyCap": "10000000",
-  "minScore": 50,
+  "minScore": 30,
   "paused": false,
   "sellerAllowlistOn": false
 }
