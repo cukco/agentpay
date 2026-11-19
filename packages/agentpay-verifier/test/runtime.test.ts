@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Worker } from "node:worker_threads";
 import { privateKeyToAccount } from "viem/accounts";
 import {
   HEADERS,
@@ -382,6 +383,11 @@ describe("relay and durable session accounting", () => {
     expect(f.forwarded()).toBe(mode === "large" || mode === "slow" ? 1 : 2);
   });
   it("uses real worker checks for signed seller data", async () => {
+    // The first worker in a process loads the bundle and native RE2; on a cold CI runner that alone
+    // can eat the 2 s request budget and turn the expected FAIL into INCONCLUSIVE. Warm it up first.
+    const warm = new Worker(new URL("../dist/checks/worker.cjs", import.meta.url), { execArgv: [] });
+    await new Promise((resolve) => warm.once("message", resolve));
+    await warm.terminate();
     const f = fixture();
     f.checks.mockImplementation(createCheckRunner());
     f.mode("fail");
