@@ -7,6 +7,7 @@ import {
   createPublicClient,
   createWalletClient,
   http,
+  fallback,
   parseAbi,
   type Hex,
 } from "viem";
@@ -31,7 +32,12 @@ const env = {
   ...process.env,
 };
 const d = DEPLOYMENTS.fuji,
-  transport = http(env.FUJI_RPC_URL_1, { timeout: 8000, retryCount: 0 }),
+  transport = fallback(
+    [env.FUJI_RPC_URL_1, env.FUJI_RPC_URL_2]
+      .filter((url): url is string => Boolean(url))
+      .map((url) => http(url, { timeout: 8000, retryCount: 0 })),
+    { retryCount: 0 },
+  ),
   client = createPublicClient({ chain: avalancheFuji, transport });
 if ((await client.getChainId()) !== 43113)
   throw new Error("Only Fuji is supported");
@@ -108,6 +114,8 @@ app.get(
 );
 const server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 4021 });
 let id: bigint | undefined;
+let buyer: ReturnType<typeof createAgentPayBuyer> | undefined;
+let finished = false;
 try {
   await new Promise<void>((resolve, reject) => {
     server.once("listening", resolve);
@@ -115,7 +123,7 @@ try {
   });
   const checks = createCheckRunner(),
     store = createMemoryBuyerStore();
-  const buyer = createAgentPayBuyer({
+  buyer = createAgentPayBuyer({
     mode: "auto",
     account: buyerAccount,
     walletClient: createWalletClient({
@@ -168,13 +176,21 @@ try {
     await delay(1000);
   }
   if (state !== 4) throw new Error("Settlement timeout");
+  const snapshot = await client.readContract({
+    address: d.escrow,
+    abi: agentPaySessionEscrowAbi,
+    functionName: "getSession",
+    args: [id],
+  });
+  const expectedCost = 150000n + snapshot.sessionFee,
+    expectedSeller = 150000n - (150000n * BigInt(snapshot.feeBps)) / 10000n;
   const after = await balances(),
     status = await (await fetch(`${verifierUrl}/v1/sessions/${id}`)).json();
   if (
     status.passCount !== 15 ||
     status.failCount !== 3 ||
-    before.buyer - after.buyer !== 190000n ||
-    after.seller - before.seller !== 149250n
+    before.buyer - after.buyer !== expectedCost ||
+    after.seller - before.seller !== expectedSeller
   )
     throw new Error("Unexpected counts or settlement amounts");
   const events = await client.getContractEvents({
@@ -194,6 +210,7 @@ try {
     mode: "auto",
     seller: "SDK file fixture (not AVAX price feed)",
     status,
+    snapshot,
     before,
     after,
     events: relevant.map((e) => ({
@@ -209,18 +226,23 @@ try {
       2,
     ) + "\n";
   if (process.env.FUJI_REPORT) await writeFile(process.env.FUJI_REPORT, text);
+  finished = true;
   console.log(
     JSON.stringify({
       event: "fuji_smoke_pass",
       sessionId: id.toString(),
       pass: 15,
       fail: 3,
-      buyerCost: "190000",
-      sellerPaid: "149250",
+      buyerCost: expectedCost.toString(),
+      sellerPaid: expectedSeller.toString(),
       transactions: [...new Set(relevant.map((e) => e.transactionHash))],
     }),
   );
 } finally {
+  if (id && !finished && buyer)
+    await buyer
+      .close(id)
+      .catch(() => console.error("Fuji session needs closer recovery"));
   seller.stop();
   await new Promise<void>((resolve) => {
     server.close(() => resolve());

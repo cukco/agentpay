@@ -378,16 +378,16 @@ describe("relay and durable session accounting", () => {
     const out = await (await f.post("requests", await f.payload())).json();
     expect(out.receipt.message).toMatchObject({ outcome: 2, reasonCode: 11 });
   });
-  it("saves checkpoint 20 with Merkle root, survives restart and serves same voucher", async () => {
+  it("saves checkpoints 20 and 40 with Merkle roots, survives restart and serves same voucher", async () => {
     const dir = mkdtempSync(join(tmpdir(), "b-verifier-"));
     cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
     const path = join(dir, "db.sqlite"),
       f = fixture(path);
-    for (let i = 1; i <= 20; i++) {
+    for (let i = 1; i <= 40; i++) {
       f.advance();
       const out = await (await f.post("requests", await f.payload())).json();
       expect(out.seq).toBe(i);
-      if (i === 20) expect(out.checkpoint).toBeTruthy();
+      if (i % 20 === 0) expect(out.checkpoint.message.lastSeq).toBe(i);
     }
     const point = f.db.verdict(1n, "checkpoint")!;
     expect(point.message.receiptsRoot).toBe(
@@ -401,9 +401,9 @@ describe("relay and durable session accounting", () => {
       wire = await (
         await restarted.app.request("/v1/sessions/1/checkpoint")
       ).json();
-    expect(wire.voucher.message.seq).toBe(20);
+    expect(wire.voucher.message.seq).toBe(40);
     expect(wire.verdict).toEqual(toWire(point));
-    expect(restarted.db.session(1n)?.pass).toBe(20);
+    expect(restarted.db.session(1n)?.pass).toBe(40);
   });
   it("recovers an interrupted voucher as INCONCLUSIVE without forwarding again", async () => {
     const f = fixture();
@@ -452,6 +452,17 @@ describe("relay and durable session accounting", () => {
   });
 });
 describe("closer", () => {
+  it("closes when another request would exceed usable cap", async () => {
+    const f = fixture();
+    f.session.cap = 60000n;
+    expect((await f.post("requests", await f.payload())).status).toBe(200);
+    f.advance();
+    const result = await (await f.post("requests", await f.payload())).json();
+    expect(result.closing).toBe(true);
+    await f.runtime.tick();
+    expect(f.writer.close).toHaveBeenCalledTimes(1);
+    expect(f.db.session(1n)?.passed_amount).toBe("20000");
+  });
   it("interrupts a slow in-flight delivery when the buyer signs close", async () => {
     const f = fixture();
     f.session.deliveryDeadlineSec = 300;

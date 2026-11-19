@@ -60,9 +60,9 @@ export function createCheckRunner(options: RunnerOptions = {}) {
     let worker: Worker | undefined;
     let last = result(true, ReasonCode.PASS);
     try {
-      let path = new URL("./worker.js", import.meta.url);
+      let path = new URL("./worker.cjs", import.meta.url);
       if (!existsSync(path))
-        path = new URL("../../dist/checks/worker.js", import.meta.url);
+        path = new URL("../../dist/checks/worker.cjs", import.meta.url);
       worker = new Worker(path, {
         resourceLimits: { maxOldGenerationSizeMb: 64, stackSizeMb: 4 },
       });
