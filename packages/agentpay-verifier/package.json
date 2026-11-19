@@ -19,7 +19,9 @@
   "dependencies": {
     "@agentpay/core": "workspace:*",
     "@hono/node-server": "^1.14.0",
+    "ajv": "8.17.1",
     "hono": "^4.12.3",
+    "re2-wasm": "1.0.2",
     "viem": "^2.46.3",
     "zod": "3.25.76"
   },
@@ -28,5 +30,16 @@
     "tsx": "^4.21.0",
     "typescript": "^5.7.0",
     "vitest": "^3.1.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./checks": {
+      "types": "./dist/checks/index.d.ts",
+      "import": "./dist/checks/index.js"
+    },
+    "./dist/*": "./dist/*"
   }
 }
