@@ -1,3 +1,4 @@
 import { defineConfig } from "vitest/config";
-// CI runners are slower than dev machines: the 40-request checkpoint test needs more than vitest's 5 s default.
-export default defineConfig({ test: { testTimeout: 30_000 } });
+// Real-worker check tests hold the production 500 ms per-check limit. On a 2-CPU CI runner, running
+// test files in parallel (next to the other packages) can push a check past it (INCONCLUSIVE 21).
+export default defineConfig({ test: { testTimeout: 30_000, fileParallelism: false } });
