@@ -137,7 +137,7 @@ Cập nhật 19/11/2026: 31 issue đã gán đúng GitHub account từ tác gi�
 ## D7 · H36–H44 · E2E trên Fuji + kịch bản video + dàn ý slide
 
 - [ ] `test/e2e-fuji/`: chạy E1, E2, E4, E9 trên Fuji thật với endpoint public của B (`E2E_TARGET=fuji`). Phiên ngắn: `expiry` 3 phút, `challengeWindow` 30 giây. Mỗi lần chạy in ra link Snowtrace.
-- [ ] **Kịch bản video từng giây** (`KeHoach/Video_KichBan.md`): 8 màn theo SystemDesign §14.5; mỗi màn ghi: thời lượng, màn hình nào, ai thao tác, lệnh gõ, câu thoại (Việt), chú thích chữ trên màn hình.
+- [x] **Kịch bản video từng giây** (`KeHoach/Video_KichBan.md`): 8 màn theo SystemDesign §14.5; mỗi màn ghi: thời lượng, màn hình nào, ai thao tác, lệnh gõ, câu thoại (Việt), chú thích chữ trên màn hình.
 - [ ] **Dàn ý 10 slide** theo §7 file tổng; xin nội dung từ A (slide 6, 7), B (5), C (3).
 
 ## D8 · H44–H48 · Slide nháp 1
@@ -196,3 +196,8 @@ Ví test dùng provider EIP-1193, chưa quay với extension MetaMask thật.
 Mỗi dòng §11.0 có issue chứa test, người phụ trách theo vai A/B/C/D.
 Chưa gán GitHub assignee vì chưa có mapping username; chưa xin faucet do chưa có địa chỉ ví của người dùng.
 Script `scripts/d-checklist.py --apply` chỉ tạo tài nguyên còn thiếu, không ghi đè issue hiện có.
+## Bàn giao nội dung demo (2026-11-19)
+
+Nhánh `d/demo`: kịch bản 8 màn/180 giây, phụ đề VI/EN, 10 slide HTML + PDF nháp, ảnh Dashboard thật từ Anvil, Q&A và checklist nộp.
+PDF xác nhận 10 trang, đã kiểm overflow từng slide bằng Chromium.
+Đã tích hợp nội dung slide 3, PowerPoint có speaker notes và 4 clip diễn tập 1080p từ bàn giao C10 (2 take/màn Seller và duyệt SDK); slide 4 phát hai take được chọn. Giữ nhãn Anvil local/provider MetaMask giả và fixture. Chưa có góp ý A/B, Google Slides/Canva, quay Fuji/thu âm/video cuối, buổi tập pitch hoặc xác nhận nộp. D8/D10/D11/D12 chưa được đánh dấu hoàn tất.

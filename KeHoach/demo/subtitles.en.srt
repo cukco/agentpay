@@ -1,0 +1,31 @@
+1
+00:00:00,000 --> 00:00:20,000
+Agents can buy APIs automatically, yet bad data can still cost money. AgentPay escrows a session and verifies each result.
+
+2
+00:00:20,000 --> 00:00:40,000
+Set rules for an EOA: five dollars per session, ten per day, and a minimum score of fifty.
+
+3
+00:00:40,000 --> 00:01:00,000
+Approve a one-dollar session. The agent holds only a temporary voucher key; the Facilitator locks USDC in escrow.
+
+4
+00:01:00,000 --> 00:01:40,000
+Fifteen verified requests, one cent each. Vouchers are signed off-chain and results receive signed receipts.
+
+5
+00:01:40,000 --> 00:02:10,000
+A twenty-percent price deviation triggers three consecutive failures. The session closes and Keeper finalizes after the challenge window.
+
+6
+00:02:10,000 --> 00:02:30,000
+With a five-cent session fee: seller receives 0.14925, buyer gets 0.80 back, and total fees are 0.05075 USDC.
+
+7
+00:02:30,000 --> 00:02:50,000
+Over-limit requests and low-score sellers are rejected. No session opens and no USDC is locked.
+
+8
+00:02:50,000 --> 00:03:00,000
+Session payments with verification evidence. Team measurement: approximately 617 thousand gas per session.
