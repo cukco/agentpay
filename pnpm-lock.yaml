@@ -32,6 +32,9 @@ importers:
 
   demo/buyer-agent:
     dependencies:
+      '@agentpay-demo/seller-avax-price':
+        specifier: workspace:*
+        version: link:../seller-avax-price
       '@agentpay/buyer':
         specifier: workspace:*
         version: link:../../packages/agentpay-buyer
@@ -63,6 +66,12 @@ importers:
       '@agentpay/seller':
         specifier: workspace:*
         version: link:../../packages/agentpay-seller
+      '@hono/node-server':
+        specifier: 1.19.9
+        version: 1.19.9(hono@4.12.3)
+      hono:
+        specifier: 4.12.3
+        version: 4.12.3
       viem:
         specifier: ^2.46.3
         version: 2.46.3(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@6.0.6)(zod@4.3.6)

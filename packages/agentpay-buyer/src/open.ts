@@ -13,6 +13,13 @@ import type { BuyerSession, BuyerStore } from "./store.js";
 
 const cancellationAbi = parseAbi(["function cancelAuthorization(address authorizer, bytes32 nonce, uint8 v, bytes32 r, bytes32 s)"]);
 
+export class BuyerSessionPolicyError extends Error {
+  constructor(readonly code: "OverPerSession" | "BadScore") {
+    super(code);
+    this.name = "BuyerSessionPolicyError";
+  }
+}
+
 export function readSession(deps: BuyerCommonOptions, escrow: Address, id: string) {
   return deps.publicClient.readContract({
     address: escrow, abi: agentPaySessionEscrowAbi, functionName: "getSession", args: [BigInt(id)],
@@ -98,8 +105,11 @@ export async function open(deps: BuyerModeOptions, store: BuyerStore, payment: P
   };
   try {
     const result = await json<SettleResponse>(deps, endpoint(deps.facilitatorUrl, ROUTES.facilitator.settle()), 20_000, payload);
+    if (!result.success && (result.errorReason === "OverPerSession" || result.errorReason === "BadScore")) {
+      throw new BuyerSessionPolicyError(result.errorReason);
+    }
     if (!result.success || result.sessionId !== id) throw new Error("Settler did not confirm the expected session");
-  } catch {
+  } catch (error) {
     const existing = await readSession(deps, escrow, id).catch(() => undefined);
     if (!existing || existing.state === SessionState.NONE) {
       if (deps.mode === "approve") {
@@ -111,6 +121,7 @@ export async function open(deps: BuyerModeOptions, store: BuyerStore, payment: P
         throw new Error("Settle failed and authorization cancellation could not be confirmed");
       }
       await store.save({ ...session, status: "stopped" });
+      if (error instanceof BuyerSessionPolicyError) throw error;
       throw new Error("Settle failed and authorization was canceled");
     }
     // A lost settle response can race with mining. Keep the funded session for explicit closing.
