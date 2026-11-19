@@ -10,7 +10,8 @@ returns `{outcome, reasonCode, evidenceHash, oracle}`. All six frozen check type
 are supported. Use the receipt's saved `receivedAt` and saved oracle snapshots as
 the runner's second argument when replaying evidence; replay never reads live
 oracle values. `createOracleReader(client)` accepts a viem client with fallback
-transports; configure transport timeouts/retries within the 500 ms check budget.
+transports; configure transport timeouts/retries within the 500 ms check budget
+(`VERIFIER_ORACLE_RPC_TIMEOUT_MS`, default 180; use ~400 when mainnet RPC round trips are ~200 ms, e.g. Fly `sin`).
 
 Each request gets a worker with a 64 MiB heap, a 500 ms check deadline and a 2 s
 whole-request deadline (including worker startup), with at most four workers.
