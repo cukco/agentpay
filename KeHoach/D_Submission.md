@@ -13,7 +13,7 @@
 ## Còn phải thực hiện ngoài môi trường hiện tại
 
 - [ ] A/B kiểm tra slide 5, 6, 7; nhóm duyệt slide 3 đã nhận từ C và cung cấp kết quả tích hợp mới nhất.
-- [ ] E1/E3/E5 và harness fork hoàn tất; E2E Fuji chạy 3 lần liên tiếp.
+- [ ] Hoàn thiện E1 với production relay B; kiểm toàn bộ stack và E2E Fuji 3 lần liên tiếp. E3/E5 với SDK và ca fork registry thật đã chạy qua.
 - [ ] Nhóm bug bash 4 giờ, xử lý lỗi đỏ/vàng; A quyết định tag v0.1.0-demo.
 - [ ] Quay ít nhất 2 take/màn với MetaMask thật và service đã ghép.
 - [ ] Thu lời thoại, dựng video ≤ 3 phút, đồng bộ phụ đề, gắn hash thật.
