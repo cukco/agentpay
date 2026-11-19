@@ -1,4 +1,4 @@
-import { BuyerReceiptError, type AgentPayBuyer } from "@agentpay/buyer";
+import { BuyerReceiptError, BuyerSessionPolicyError, type AgentPayBuyer } from "@agentpay/buyer";
 import { Outcome, ZERO_HASH, type Receipt, type Wire } from "@agentpay/core";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -82,6 +82,12 @@ it("keeps dependency errors private for all tools and summarizes a verified FAIL
     message: { ...receipt, amount: "0", outcome: Outcome.FAIL, reasonCode: 15 }, signature: signature as "0x"
   }));
   expect(await f.call("agentpay_fetch", { url }, true)).toMatchObject({ receipt: { outcome: "FAIL", reasonCode: 15, amountUsdc: "0" } });
+
+  f.fetchWithReceipt.mockRejectedValueOnce(new BuyerSessionPolicyError("BadScore"));
+  expect(await f.call("agentpay_fetch", { url }, true)).toEqual({ error: "Blocked by on-chain buyer rules", rule: "BadScore" });
+  f.openSession.mockRejectedValueOnce(new BuyerSessionPolicyError("OverPerSession"));
+  expect(await f.call("agentpay_open_session", { url, capUsd: 1, expiryMinutes: 5 }, true))
+    .toEqual({ error: "Blocked by on-chain buyer rules", rule: "OverPerSession" });
 });
 
 it("rejects invalid caps and ids before dispatch and omits uninterpreted binary bytes", async () => {

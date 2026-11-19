@@ -25,9 +25,11 @@ export function Rules({ client, account, enabled }: { client: DashboardClient; a
     async function refresh() {
       if (inFlight) return; inFlight = true;
       try {
+        // Show balances and rules as soon as they are read; the event history scan is slower.
         const s = await client.buyer(buyer!);
+        if (active) setState(s);
         const logs = await client.events();
-        if (active) { setState(s); setEvents(logs); }
+        if (active) setEvents(logs);
       } catch (e) { if (active) { setState(undefined); setError(e instanceof Error ? e.message : "Không đọc được luật."); } }
       finally { inFlight = false; }
     }

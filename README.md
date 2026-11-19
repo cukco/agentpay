@@ -26,11 +26,25 @@ pnpm --filter @agentpay/core --filter @agentpay/seller --filter @agentpay/buyer 
 
 Để kiểm riêng trang duyệt bằng trình duyệt, xem [lệnh Playwright của Buyer](packages/agentpay-buyer/README.md#bàn-giao-h40-cho-d). Để chạy hai process demo với môi trường đã cấu hình, xem [kịch bản AVAX](demo/README.md).
 
+## Cho AI của bạn tự trả tiền (MCP, 5 phút)
+
+Không cần Foundry hay `.env`: dịch vụ và Escrow đã chạy sẵn trên Fuji, bạn chỉ cần một ví test có USDC.
+
+```bash
+pnpm install --frozen-lockfile
+pnpm agentpay:build
+pnpm agentpay:wallet     # tạo ví agent, in địa chỉ để nạp USDC tại faucet.circle.com
+pnpm agentpay:check      # kiểm ví + dịch vụ
+claude mcp add agentpay -- node <đường dẫn agentpay:wallet in ra>
+```
+
+Cấu hình cho Cursor, VS Code Copilot, Gemini CLI, Codex CLI và các câu lệnh mẫu: [docs/MCP.md](docs/MCP.md).
+
 ## Tích hợp SDK
 
 - [Seller trong 5 dòng với Hono](packages/agentpay-seller/README.md).
 - [Buyer `auto`, `approve`, đăng ký chính sách và cài đặt an toàn](packages/agentpay-buyer/README.md).
-- [MCP và cấu hình Claude Desktop](packages/agentpay-mcp/README.md).
+- [MCP cho mọi AI: cài trong 5 phút](docs/MCP.md) · [chi tiết tool MCP](packages/agentpay-mcp/README.md).
 - [Lệnh đã chạy, kết quả và các mục còn mở trước M5](KeHoach/C9_BanGiao_M5.md).
 
 ## Dựa trên PayCrow (MIT)
