@@ -36,8 +36,8 @@ MVP ký quỹ chạy trên Fuji nhưng **đọc dữ liệu tham khảo từ mai
 ### A3. Luật mua mặc định (luật người mua trong Escrow)
 
 ```
-Đã đăng ký ERC-8004 + điểm ≥ minScore (mặc định 50) → được mở phiên, cap bình thường (≤ $20)
-Đã đăng ký, điểm thấp / chỉ có điểm tham khảo       → chỉ mở phiên nhỏ (cap ≤ $1, ≤ $1/ngày)
+Đã đăng ký ERC-8004 + điểm ≥ minScore (mặc định 30) → được mở phiên, cap bình thường (≤ $20)
+Đã đăng ký, điểm < minScore                          → chặn (MVP); sau MVP: phiên nhỏ cho bên bán chỉ có điểm tham khảo (cap ≤ $1, ≤ $1/ngày)
 Chưa đăng ký (chỉ có link)                          → chặn
 ```
 
