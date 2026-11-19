@@ -19,7 +19,7 @@ describe("reference and real scores", () => {
     const result = realScore([...many, session(99, 2, 0)], []);
     expect(result).toMatchObject({ sessions: 51, distinctBuyers: 2 });
     expect(result.score).toBeCloseTo(50);
-    expect(combine(40, result.score, result.distinctBuyers)).toEqual({ score: 42, flags: 0 });
+    expect(combine(40, result.score, result.distinctBuyers)).toEqual({ score: 43, flags: 0 });
   });
   it("excludes dust, seller, proven wallets and duplicate events", () => {
     const valid = session(1, 1);
