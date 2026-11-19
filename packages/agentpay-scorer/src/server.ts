@@ -54,6 +54,7 @@ export function startScorer(env: NodeJS.ProcessEnv) {
     db,
     publicClient: client,
     mainnetFetch: fetch,
+    alchemyBaseUrl: env.ALCHEMY_BASE_URL?.trim(),
     clock: () => Math.floor(Date.now() / 1000),
     signer: privateKeyToAccount(env.SCORER_PRIVATE_KEY as Hex),
     config,

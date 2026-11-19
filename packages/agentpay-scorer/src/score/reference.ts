@@ -1,4 +1,4 @@
-import type { History } from "../sources/routescan.js";
+import type { History } from "../sources/history.js";
 
 export function referenceScore(history: History | null, probe: boolean): number {
   const safe = (n: number) => Number.isFinite(n) ? Math.max(0, n) : 0;

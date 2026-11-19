@@ -7,6 +7,8 @@ import { createChain, type ChainConfig, type ScorerChain } from "./chain.js";
 import type { ScorerDatabase } from "./db.js";
 import { verifyWalletProof, verifyWalletLinkAuthorization } from "./proof.js";
 import { createRoutescan } from "./sources/routescan.js";
+import { createAlchemyBase } from "./sources/alchemy.js";
+import { summarizeHistory } from "./sources/history.js";
 import { probe } from "./sources/probe.js";
 import { createBlocklist } from "./sources/blocklist.js";
 import { referenceScore } from "./score/reference.js";
@@ -18,6 +20,7 @@ export interface Dependencies {
   db: ScorerDatabase;
   publicClient: PublicClient;
   mainnetFetch: typeof fetch;
+  alchemyBaseUrl?: string;
   clock: () => number;
   signer: LocalAccount;
   config?: ChainConfig;
@@ -31,6 +34,7 @@ export function createApp(deps: Dependencies) {
   const config = deps.config ?? { ...d, startBlock: d.deployBlock! };
   const chain = deps.chain ?? createChain(deps.publicClient, config);
   const routescan = createRoutescan(deps.mainnetFetch, clock);
+  const base = deps.alchemyBaseUrl ? createAlchemyBase(deps.alchemyBaseUrl, deps.mainnetFetch, clock) : undefined;
   const blocked = deps.blocked ?? createBlocklist();
   const app = new Hono();
   app.use("*", cors({ origin: "*", allowMethods: ["GET", "POST", "OPTIONS"], allowHeaders: ["Content-Type", "X-AgentPay-Wallet-Authorization"] }));
@@ -66,12 +70,14 @@ export function createApp(deps: Dependencies) {
       }
       s.lastProbe = { at: clock(), ok }; db.saveSeller(s);
     }
-    // Each proven wallet is scored separately; use the strongest, never add overlapping histories.
+    // Combine chains per proven wallet, then use the strongest wallet.
     let reference = referenceScore(null, s.lastProbe?.ok ?? false);
     for (const wallet of s.mainnetWallets) {
-      const history = await routescan(wallet);
-      db.input(id, `routescan:${wallet.toLowerCase()}`, history, clock());
-      reference = Math.max(reference, referenceScore(history, s.lastProbe?.ok ?? false));
+      const [avalanche, baseHistory] = await Promise.all([routescan(wallet), base?.(wallet) ?? null]);
+      const at = clock();
+      db.input(id, `routescan:${wallet.toLowerCase()}`, summarizeHistory(at, avalanche), at);
+      if (base) db.input(id, `alchemy-base:${wallet.toLowerCase()}`, summarizeHistory(at, baseHistory), at);
+      reference = Math.max(reference, referenceScore(summarizeHistory(at, avalanche, baseHistory), s.lastProbe?.ok ?? false));
     }
     const history = await chain.history(BigInt(id));
     const real = realScore(history.sessions, [s.payTo, ...s.mainnetWallets]);
