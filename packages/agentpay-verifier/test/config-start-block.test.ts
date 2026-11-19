@@ -26,4 +26,11 @@ describe("Verifier start block", () => {
     const cfg = loadConfig({ ...base, AGENTPAY_ESCROW: `0x${"ab".repeat(20)}` });
     expect(cfg.startBlock).toBeUndefined();
   });
+
+  it("oracle RPC timeout defaults to 180 ms, is configurable and stays inside the 500 ms check budget", () => {
+    const escrow = DEPLOYMENTS.fuji.escrow;
+    expect(loadConfig({ ...base, AGENTPAY_ESCROW: escrow }).oracleTimeoutMs).toBe(180);
+    expect(loadConfig({ ...base, AGENTPAY_ESCROW: escrow, VERIFIER_ORACLE_RPC_TIMEOUT_MS: "400" }).oracleTimeoutMs).toBe(400);
+    expect(() => loadConfig({ ...base, AGENTPAY_ESCROW: escrow, VERIFIER_ORACLE_RPC_TIMEOUT_MS: "600" })).toThrow("VERIFIER_ORACLE_RPC_TIMEOUT_MS");
+  });
 });

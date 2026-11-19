@@ -22,6 +22,8 @@ const configSchema = z.object({
   VERIFIER_DB: z.string().min(1).default("./verifier.db"),
   HOST: z.string().min(1).default("127.0.0.1"),
   PORT: z.coerce.number().int().min(1).max(65535).default(8787),
+  // Per-RPC timeout for Chainlink reads; must leave room inside the 500 ms check budget.
+  VERIFIER_ORACLE_RPC_TIMEOUT_MS: z.coerce.number().int().min(50).max(450).default(180),
 });
 
 export function loadConfig(env: NodeJS.ProcessEnv) {
@@ -50,6 +52,7 @@ export function loadConfig(env: NodeJS.ProcessEnv) {
     databasePath: data.VERIFIER_DB,
     port: data.PORT,
     host: data.HOST,
+    oracleTimeoutMs: data.VERIFIER_ORACLE_RPC_TIMEOUT_MS,
   };
 }
 

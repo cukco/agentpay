@@ -52,7 +52,7 @@ export function startVerifier(env: NodeJS.ProcessEnv) {
   const oracleClient = createPublicClient({
     chain: avalanche,
     transport: fallback(
-      config.mainnet.map((url) => http(url, { timeout: 180, retryCount: 0 })),
+      config.mainnet.map((url) => http(url, { timeout: config.oracleTimeoutMs, retryCount: 0 })),
       { retryCount: 0 },
     ),
   });
