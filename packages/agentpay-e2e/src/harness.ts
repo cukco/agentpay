@@ -9,11 +9,11 @@ import { createChain as verifierChain } from "@agentpay/verifier/dist/chain.js";
 import { createKeeper, memoryStore } from "@agentpay/keeper";
 import { NETWORK, SCHEME, agentPaySessionEscrowAbi, openNonce, signReceiveAuthorization, toWire, type OpenParams } from "@agentpay/core";
 import { keccak256, parseAbi, toHex, type Abi, type Address, type Hash } from "viem";
-import { startChain, AGENT_ID, SPEC } from "./chain.js";
+import { startChain, SPEC, type ChainOptions } from "./chain.js";
 
 /** Local real escrow + mock token/registries. No assertion that unavailable relay/SDK paths work. */
-export async function startStack() {
-  const chain = await startChain({ chainId: 43113 });
+export async function startStack(options: ChainOptions = {}) {
+  const chain = await startChain({ ...options, chainId: 43113 });
   let clock = Number(await chain.now()), serial = 0;
   const resources: (() => Promise<void> | void)[] = [() => chain.stop()];
   try {
@@ -23,7 +23,7 @@ export async function startStack() {
       abi: parseAbi([`function ${name}() view returns (address)`]), functionName: name }) as Promise<Address>;
     const identity = await address("identityRegistry"), reputation = await address("reputationRegistry");
     const scorer = scorerApp({ db, publicClient: chain.publicClient, mainnetFetch: async () => { throw new Error("Mainnet disabled in deterministic E2E"); },
-      clock: () => clock, signer: chain.accounts.scorer, config: { chainId: 43113, escrow: chain.escrow, identity, reputation, startBlock: 0n } });
+      clock: () => clock, signer: chain.accounts.scorer, config: { chainId: 43113, escrow: chain.escrow, identity, reputation, startBlock: chain.deployBlock } });
     const facilitator = facilitatorApp({ publicClient: chain.publicClient, walletClient: chain.wallet("owner"), escrow: chain.escrow,
       usdc: chain.usdc, clock: () => clock });
     const verifier = verifierApp({ db: vdb, signer: chain.accounts.verifier, clock: () => clock, config: { escrow: chain.escrow },
@@ -36,7 +36,7 @@ export async function startStack() {
     }
     const urls = { scorer: await listen(scorer), facilitator: await listen(facilitator), verifier: await listen(verifier) };
     const keeper = createKeeper({ publicClient: chain.publicClient, walletClient: chain.wallet("keeper"), escrow: chain.escrow,
-      store: memoryStore(), fromBlock: 0n, clock: () => clock, retryBaseMs: 1 });
+      store: memoryStore(), fromBlock: chain.deployBlock, clock: () => clock, retryBaseMs: 1 });
     async function write(name: string, args: unknown[], who: keyof typeof chain.accounts = "owner") {
       const wallet = chain.wallet(who);
       const req = { address: chain.escrow, abi: agentPaySessionEscrowAbi as Abi, functionName: name, args, account: wallet.account };
@@ -49,10 +49,10 @@ export async function startStack() {
     async function open(overrides: Partial<OpenParams> = {}) {
       clock = Number(await chain.now());
       const a = chain.accounts;
-      const params: OpenParams = { seller: a.seller.address, sellerAgentId: AGENT_ID, verifier: a.verifier.address,
+      const params: OpenParams = { seller: a.seller.address, sellerAgentId: chain.agentId, verifier: a.verifier.address,
         voucherSigner: a.buyer.address, specHash: SPEC, cap: 1000000n, pricePerRequest: 10000n,
         expiry: BigInt(clock) + 180n, deliveryDeadlineSec: 10, challengeWindowSec: 30, ...overrides };
-      const response = await fetch(`${urls.scorer}/v1/attestation/${AGENT_ID}?wallet=${a.seller.address}`);
+      const response = await fetch(`${urls.scorer}/v1/attestation/${chain.agentId}?wallet=${a.seller.address}`);
       if (!response.ok) throw new Error(`Scorer: ${response.status}`);
       const { attestation } = await response.json();
       const salt = keccak256(toHex(`e2e-${++serial}`));

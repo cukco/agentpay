@@ -13,7 +13,8 @@
     "dev": "tsx watch src/index.ts",
     "clean": "rm -rf dist",
     "test:anvil": "vitest run test/e2e-anvil",
-    "preflight:fuji": "tsx scripts/fuji-preflight.ts"
+    "preflight:fuji": "tsx scripts/fuji-preflight.ts",
+    "test:fork": "tsx scripts/test-fork.ts"
   },
   "dependencies": {
     "@agentpay/core": "workspace:*",
@@ -30,6 +31,7 @@
     "@types/node": "^25.3.3",
     "tsx": "^4.21.0",
     "typescript": "^5.7.0",
-    "vitest": "^3.1.0"
+    "vitest": "^3.1.0",
+    "hono": "^4.12.3"
   }
 }

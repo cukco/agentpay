@@ -9,6 +9,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   createPublicClient,
+  parseAbi,
+  isAddressEqual,
   createTestClient,
   createWalletClient,
   custom,
@@ -29,6 +31,7 @@ import { defineChain } from "viem";
 let foundry = foundryBase as ReturnType<typeof defineChain>;
 import {
   TYPES,
+  DEPLOYMENTS,
   agentPayDomain,
   agentPaySessionEscrowAbi,
   openNonce,
@@ -89,6 +92,11 @@ function anvilBin(): string {
 
 export interface TestChain {
   rpc: string;
+  agentId: bigint;
+  deployBlock: bigint;
+  mode: "local" | "fork";
+  identity: Address;
+  reputation: Address;
   publicClient: PublicClient;
   accounts: Record<keyof typeof KEYS, PrivateKeyAccount>;
   escrow: Address;
@@ -108,15 +116,24 @@ function walletFor(rpc: string, account: PrivateKeyAccount, transport?: ReturnTy
 }
 
 /** chainId 43113 lets services that hard-code Fuji (e.g. the Facilitator's USDC domain) run against anvil. */
-export async function startChain(opts: { chainId?: number } = {}): Promise<TestChain> {
-  const anvilChainId = opts.chainId ?? 31337;
+export interface ChainOptions {
+  chainId?: number;
+  fork?: { url: string; fundingAddress: Address; blockNumber?: number };
+}
+export async function startChain(opts: ChainOptions = {}): Promise<TestChain> {
+  if (opts.fork) {
+    const upstream = createPublicClient({ transport: http(opts.fork.url, { timeout: 15000, retryCount: 0 }) });
+    if (await upstream.getChainId() !== 43113) throw new Error("Fork source must be Fuji (43113)");
+    if (opts.chainId !== undefined && opts.chainId !== 43113) throw new Error("Fuji fork requires chain ID 43113");
+  }
+  const anvilChainId = opts.chainId ?? (opts.fork ? 43113 : 31337);
   foundry = defineChain({ ...foundryBase, id: anvilChainId });
-  const proc: ChildProcess = spawn(anvilBin(), ["--port", "0", "--chain-id", String(anvilChainId)], {
+  const proc: ChildProcess = spawn(anvilBin(), ["--port", "0", "--chain-id", String(anvilChainId), ...(opts.fork ? ["--fork-url", opts.fork.url, ...(opts.fork.blockNumber !== undefined ? ["--fork-block-number", String(opts.fork.blockNumber)] : [])] : [])], {
     stdio: ["ignore", "pipe", "ignore"],
   });
   const port = await new Promise<number>((resolve, reject) => {
     let output = "";
-    const timer = setTimeout(() => { proc.kill(); reject(new Error("Anvil startup timed out")); }, 15000);
+    const timer = setTimeout(() => { proc.kill(); reject(new Error("Anvil startup timed out")); }, opts.fork ? 60000 : 15000);
     proc.once("error", error => { clearTimeout(timer); reject(error); });
     proc.once("exit", () => { clearTimeout(timer); reject(new Error("Anvil exited during startup")); });
     proc.stdout!.on("data", (chunk: Buffer) => {
@@ -151,9 +168,36 @@ export async function startChain(opts: { chainId?: number } = {}): Promise<TestC
   const libA = artifact("BuyerRules.sol", "BuyerRules");
   const escA = artifact("AgentPaySessionEscrow.sol", "AgentPaySessionEscrow");
 
-  const usdc = await deploy(usdcA);
-  const rep = await deploy(repA);
-  const idr = await deploy(idA);
+  const usdc = opts.fork ? DEPLOYMENTS.fuji.usdc : await deploy(usdcA);
+  const rep = opts.fork ? DEPLOYMENTS.fuji.reputation : await deploy(repA);
+  const idr = opts.fork ? DEPLOYMENTS.fuji.identity : await deploy(idA);
+  let agentId = AGENT_ID;
+  if (opts.fork) {
+    for (const address of [usdc, rep, idr]) {
+      if (!await publicClient.getCode({ address })) throw new Error("Missing Fuji contract on fork");
+    }
+    // Impersonation exists only on the loopback Anvil fork. No real wallet key is loaded.
+    const funding = opts.fork.fundingAddress;
+    const token = parseAbi(["function balanceOf(address) view returns (uint256)", "function transfer(address,uint256) returns (bool)"]);
+    const balance = await publicClient.readContract({ address: usdc, abi: token, functionName: "balanceOf", args: [funding] });
+    if (balance < 10_000_000n) throw new Error("Fork funding address needs at least 10 USDC in the snapshot");
+    await test.setBalance({ address: funding, value: 10n ** 20n });
+    await test.impersonateAccount({ address: funding });
+    try {
+      const funder = createWalletClient({ chain: foundry, transport: http(rpc), account: funding });
+      const hash = await funder.writeContract({ address: usdc, abi: token, functionName: "transfer", args: [accounts.buyer.address, 10_000_000n], chain: foundry, account: funding });
+      if ((await publicClient.waitForTransactionReceipt({ hash })).status !== "success") throw new Error("Fork funding failed");
+    } finally { await test.stopImpersonatingAccount({ address: funding }); }
+    const registration = parseAbi(["function register(string agentURI) returns (uint256)", "function getMetadata(uint256,string) view returns(bytes)"]);
+    const uri = "data:application/json;base64," + Buffer.from(JSON.stringify({ services: [{ endpoint: "http://127.0.0.1" }] })).toString("base64");
+    const sellerWallet = walletFor(rpc, accounts.seller);
+    const simulation = await publicClient.simulateContract({ address: idr, abi: registration, functionName: "register", args: [uri], account: accounts.seller });
+    agentId = simulation.result;
+    const hash = await sellerWallet.writeContract(simulation.request);
+    if ((await publicClient.waitForTransactionReceipt({ hash })).status !== "success") throw new Error("Fork agent registration failed");
+    const registered = await publicClient.readContract({ address: idr, abi: registration, functionName: "getMetadata", args: [agentId, "agentWallet"] });
+    if (!isAddressEqual(registered as Address, accounts.seller.address)) throw new Error("Registered agentWallet mismatch");
+  }
   const lib = await deploy(libA);
   const escrow = await deploy(
     escA,
@@ -161,8 +205,12 @@ export async function startChain(opts: { chainId?: number } = {}): Promise<TestC
     { BuyerRules: lib },
   );
   await write(escrow, agentPaySessionEscrowAbi as Abi, "addVerifier", [accounts.verifier.address, 1_000_000_000n]);
-  await write(idr, idA.abi, "setAgentWallet", [AGENT_ID, accounts.seller.address]);
-  await write(usdc, usdcA.abi, "mint", [accounts.buyer.address, 1_000_000_000n]);
+  if (!opts.fork) {
+    await write(idr, idA.abi, "setAgentWallet", [agentId, accounts.seller.address]);
+    await write(idr, idA.abi, "setTokenURI", [agentId, "data:application/json;base64," + Buffer.from(JSON.stringify({ services: [{ endpoint: "http://127.0.0.1" }] })).toString("base64")]);
+    await write(usdc, usdcA.abi, "mint", [accounts.buyer.address, 1_000_000_000n]);
+  }
+  const deployBlock = await publicClient.getBlockNumber({ cacheTime: 0 });
 
   const chainId = await publicClient.getChainId();
   let saltN = 0n;
@@ -181,7 +229,7 @@ export async function startChain(opts: { chainId?: number } = {}): Promise<TestC
   }
 
   const chain: TestChain = {
-    rpc,
+    rpc, agentId, deployBlock, mode: opts.fork ? "fork" : "local", identity: idr, reputation: rep,
     publicClient,
     accounts,
     escrow,
@@ -199,7 +247,7 @@ export async function startChain(opts: { chainId?: number } = {}): Promise<TestC
       const t = await now();
       const p: OpenParams = {
         seller: accounts.seller.address,
-        sellerAgentId: AGENT_ID,
+        sellerAgentId: agentId,
         verifier: accounts.verifier.address,
         voucherSigner: accounts.buyer.address,
         specHash: SPEC,
@@ -212,7 +260,7 @@ export async function startChain(opts: { chainId?: number } = {}): Promise<TestC
       };
       const salt = keccak256(toHex(`salt-${++saltN}-${port}`));
       const nonce = openNonce(p, salt);
-      const att = { agentId: AGENT_ID, wallet: accounts.seller.address, score: 80, flags: 0, validUntil: t + 3_000n };
+      const att = { agentId, wallet: accounts.seller.address, score: 80, flags: 0, validUntil: t + 3_000n };
       const attSig = await accounts.scorer.signTypedData({
         domain: scorerDomain(chainId, escrow),
         types: TYPES.ScoreAttestation,

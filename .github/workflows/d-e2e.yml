@@ -4,9 +4,14 @@ on:
     branches: [build]
     paths: ['packages/agentpay-*/**', 'contracts/**', '.github/workflows/d-e2e.yml']
   workflow_dispatch:
+    inputs:
+      fork:
+        description: Run the real Fuji registry fork regression
+        type: boolean
+        default: false
 jobs:
   anvil:
-    name: Local Anvil (7 implemented, 3 pending)
+    name: Local Anvil (9 scenarios, E1 pending)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -31,4 +36,25 @@ jobs:
           name: anvil-results
           path: packages/agentpay-e2e/anvil-results.json
       - name: Record incomplete M4 gate
-        run: echo '7 implemented scenarios; E1, E3, E5 and Fuji-fork integration remain pending. This job is not M4 completion.' >> "$GITHUB_STEP_SUMMARY"
+        run: echo '9 scenarios pass locally; E3/E5 use a controlled Verifier adversary with real SDKs. E1 and production relay integration remain pending. This is not M4 completion.' >> "$GITHUB_STEP_SUMMARY"
+  fork:
+    name: Fuji fork (real USDC and ERC-8004)
+    if: github.event_name == 'workflow_dispatch' && inputs.fork
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.9.0
+      - run: git clone --depth 1 --branch v1.17.0 https://github.com/foundry-rs/forge-std contracts/lib/forge-std
+      - run: pnpm install --frozen-lockfile
+      - run: forge build --root contracts
+      - run: pnpm --filter @agentpay/e2e... build
+      - run: pnpm --filter @agentpay/e2e test:fork

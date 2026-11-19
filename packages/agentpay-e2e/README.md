@@ -1,50 +1,79 @@
 # E2E — D6/D7
 
-This branch is based on `d/scorer` and includes the isolated Facilitator error-decoding fix
-from `d/qa`. These dependencies must land before or alongside this PR.
+Includes D's Scorer, QA fixes, and C's Buyer/Seller SDK + AVAX demo from
+`c/avax-demo` (`f0588de`). These dependencies are integrated on this branch; merging
+this PR also brings those commits into `build`. Review the C dependency before merging.
 
-`startStack()` deploys the real Escrow/BuyerRules to local Anvil (43113), with mock USDC and
-ERC-8004 registries. Scorer, Facilitator and the available Verifier routes run in the same
-process on ephemeral ports. Keeper uses the same clock, synchronized by `advance(seconds)`.
-The harness opens sessions through real HTTP Scorer/Facilitator calls; it does not claim
-to be the Buyer SDK. `balances()`, `write()`, `open()`, `stop()` are available to tests.
+`startStack()` deploys Escrow/BuyerRules to Anvil (43113). Scorer, Facilitator and
+available Verifier routes use real HTTP ports allocated by the OS. Keeper shares the
+clock synchronized by `advance(seconds)`. `open()`, `write()`, `balances()`, `stop()`
+are exposed. `chain.deployBlock` bounds service log scans, including on a Fuji fork.
 
-```bash
+```sh
 pnpm install --frozen-lockfile
-cd contracts && forge build
-cd ..
+forge build --root contracts
 pnpm --filter @agentpay/e2e... build
 pnpm --filter @agentpay/e2e test:anvil
+pnpm --filter @agentpay/e2e test:fork
 ```
 
-`ANVIL_BIN` overrides the binary. Anvil and HTTP services bind port zero; the OS allocates all ports. All keys used are the public Anvil development keys.
+Set `ANVIL_BIN` if Anvil is not in PATH. Only public Anvil development signing keys
+are used in these tests. No transactions are sent to the upstream Fuji RPC.
 
-| Scenario | Current coverage |
+## Local scenarios
+
+| Scenario | Coverage |
 |---|---|
-| E1 | TODO: approve SDK, relay, 15 PASS + 3 FAIL, auto-close, settlement |
-| E2 | Real contract rejection for cap and score, zero new sessions and unchanged balances |
-| E3 | TODO: persisted seller checkpoint after actual Verifier outage |
-| E4 | HTTP open → Keeper expiry refund, exact balances and no feedback |
-| E5 | TODO: SDK independently detects false PASS and challenges |
-| E6 | Signed close/challenge → Keeper expiry, exact cap + bond refund |
-| E7 | Two seller-signed deliveries → full refund and -100 feedback |
-| E8 | Verifier revoke → new opens rejected, refund after expiry + grace |
-| E9 | Signed empty verdict → no-fee full refund, no feedback |
-| E10 | Contract/Facilitator pause boundary; browser pause coverage is on `d/dashboard` |
+| E1 | TODO: production Verifier, approve SDK, 15 PASS + 3 FAIL, settlement |
+| E2 | HTTP Scorer/Facilitator → real contract rejection for cap/score; zero opens |
+| E3 | Buyer + Seller SDK, 20 receipts, file checkpoint, stop Verifier HTTP server, restart Seller SDK, expiry close, Keeper settlement, exact balances |
+| E4 | Keeper expiry refund, exact balances and no feedback |
+| E5 | Buyer SDK rechecks a malicious signed PASS, closes, watcher challenges with bond/evidence, Arbiter upholds, exact payout and bond refund |
+| E6 | Keeper expires stalled arbitration, returns cap + bond |
+| E7 | Seller-signed equivocation, full refund and -100 feedback |
+| E8 | Revoke blocks new sessions; old session refunds after expiry + grace |
+| E9 | Empty close returns all cap with no fee/feedback |
+| E10 | Pause blocks Facilitator opens; browser coverage is in `d/dashboard` |
 
-The three TODOs remain visible in Vitest output. Seven passing tests do **not** satisfy
-M4's 10/10 gate. The backend in `build` lacks relay/checks/receipts/checkpoint/close routes;
-Buyer/Seller SDK packages in `build` are scaffolds. A Fuji-fork harness with real registries
-and full SDK integration remains outstanding; the current local harness deliberately labels
-its mock token/registry dependencies.
+E3/E5 use a **controlled test Verifier** (`test/sdk-fixture.ts`) to create a valid
+checkpoint or deliberately lie about the result. Real Buyer/Seller SDKs, Scorer,
+Facilitator, Keeper and Escrow are exercised. The test adversary is not an implementation
+of B's missing production relay/checks/checkpoint routes. Nine passing scenarios do not
+mean the full M4 integration gate is complete. E1 remains explicitly TODO.
 
-Fuji read-only preflight:
+C's separate demo rehearsal tests cover 15 PASS/3 FAIL with fixtures. They are useful
+integration references, not evidence that E1 runs against the production Verifier.
 
-```bash
+## Fuji fork
+
+`test:fork` loads only the public `FUJI_RPC_URL_1` and `BUYER_AUTO_ADDRESS` values from
+root `.env`, unless already set in the process. `FORK_FUNDING_ADDRESS` overrides the
+public funding address. The snapshot address needs at least 10 USDC. No wallet signing
+key from `.env` is loaded by the runner.
+
+The harness verifies upstream chain 43113, starts a local fork, uses actual Fuji USDC
+and ERC-8004 contracts, impersonates the funding address **on that fork only**, transfers
+10 test USDC to an Anvil account, registers a new seller with the real identity registry,
+and deploys a fresh Escrow. It opens via HTTP Scorer/Facilitator and settles via Keeper.
+Assertions cover exact balances, `FeedbackGiven.ok=true` and reputation summary count=1.
+The fixture session fee is 0.04 USDC; the deployed team Fuji escrow uses 0.05 USDC.
+
+This regression found that Keeper's default gas estimate could settle while silently
+losing the registry feedback. The QA fix reserves a 1,000,000 gas limit for finalize.
+The test fails without it. Unused gas is not charged.
+
+The fork job can be requested with workflow_dispatch `fork=true` after the workflow
+is available on the default branch. Default offline tests skip the fork; `test:fork`
+fails on missing config/RPC rather than reporting a false pass.
+
+## Real Fuji deployment
+
+```sh
 FUJI_RPC_URL_1=... VERIFIER_URL=... FACILITATOR_URL=... SCORER_URL=... \
   pnpm --filter @agentpay/e2e preflight:fuji
 ```
 
-Requires public endpoints from B. It checks chain, bytecode and service availability without
-spending funds. It is not a successful E1/E2/E4/E9 Fuji run. Actual Fuji tests need funded test
-wallets, service signers matching deployment and the missing integrated service paths.
+This only checks chain/contracts/service health. The shared repo already contains Fuji
+RPC and public wallet configuration. The current remaining dependency is running,
+compatible services (especially B3–B6), not missing wallet identities. Actual Fuji
+E1/E2/E4/E9 and three consecutive full runs are still outstanding.

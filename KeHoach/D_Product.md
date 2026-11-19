@@ -159,18 +159,22 @@
 
 ## Bàn giao nhánh d/scorer (2026-11-19)
 
-D2–D3 đã triển khai; 18 test gồm API, nguồn và Anvil. Xem README package.
+D2–D3 đã triển khai; 22 test gồm API, nguồn và Anvil. Xem README package.
 Scorer đọc sự kiện mở/feedback và trạng thái phiên cuối tại cùng một block để bao gồm settlement, resolution và equivocation.
 Snapshot OFAC có nguồn/hash; ví attacker được thêm qua ATTACKER_ADDRESS khi có địa chỉ demo.
 Chưa công bố endpoint public hoặc bàn giao qua tin nhắn cho A/C.
 
 ## Bàn giao E2E (2026-11-19)
 
-Nhánh `d/e2e` dựa trên Scorer, tích hợp bản sửa mã lỗi của `d/qa`.
-Harness Anvil local dùng real Escrow và mock token/registries; HTTP Scorer/Facilitator/Verifier chung tiến trình, Keeper dùng chung clock.
-E2/E4/E6/E7/E8/E9/E10 chạy qua. E1/E3/E5 còn TODO do thiếu relay/checks/checkpoint/SDK tích hợp.
-Chưa có Fuji-fork harness, chưa chạy Fuji E1/E2/E4/E9; M4 chưa đạt.
-Có job CI riêng cho 7 ca khả dụng và preflight Fuji chỉ đọc. Xem README package.
+Nhánh `d/e2e` đã ghép SDK/demo C từ c/avax-demo, Scorer và bản sửa QA.
+9 kịch bản E2–E10 đạt; E3/E5 dùng Verifier test có kiểm soát với SDK thật để kiểm
+outage/checkpoint khôi phục từ đĩa và false PASS → challenge → Arbiter trả cọc.
+E1 còn TODO, vì production relay/checks/receipts/checkpoint/close của B chưa có.
+Harness fork đã chạy với USDC/ERC-8004 thật của Fuji, đăng ký seller mới, mở qua HTTP
+Scorer/Facilitator, Keeper settle và feedback count=1. Tìm/sửa lỗi gas feedback Keeper #55.
+M4 chưa đạt: chưa chạy 10 ca với đầy đủ service thật, chưa E2E Fuji 3 lần liên tiếp.
+Job CI local 9 ca và job fork tùy chọn; preflight Fuji chỉ đọc. Xem README package.
+
 QA-03 bổ sung: liên kết ví mainnet khác cần chữ ký cho phép từ agentWallet hiện tại qua
 header X-AgentPay-Wallet-Authorization; body API/core giữ nguyên. Chữ ký ràng buộc agent,
 ví đích, thời gian, chain và escrow. Xóa proof legacy chưa có xác thực; A/C cần review
