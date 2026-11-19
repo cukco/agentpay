@@ -11,6 +11,10 @@ import { agentPaySessionEscrowAbi, LIMITS, SessionState } from "@agentpay/core";
  * - Never sends the same action twice concurrently; retries transient errors with backoff.
  */
 
+/** finalize uses ~204k with ERC-8004 feedback; the limit leaves room for feedback (try/catch in Escrow)
+ * without paying for 1M: Fuji billed half of a 1M limit (500k) per finalize. */
+export const FINALIZE_GAS = 400_000n;
+
 export type KeeperAction = "finalize" | "refund" | "expireChallenge";
 
 export interface KeeperStoreData {
@@ -149,7 +153,7 @@ export function createKeeper(deps: KeeperDeps) {
           functionName: action,
           // eth_estimateGas can accept the cheaper path where giveFeedback runs out of gas
           // and Escrow catches the failure. Reserve gas for successful registry writes.
-          gas: action === "finalize" ? (deps.finalizeGas ?? 1_000_000n) : undefined,
+          gas: action === "finalize" ? (deps.finalizeGas ?? FINALIZE_GAS) : undefined,
           args: [sessionId],
           chain: deps.walletClient.chain,
           account: deps.walletClient.account,
