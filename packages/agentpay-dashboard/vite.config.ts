@@ -12,6 +12,10 @@ export default defineConfig({ plugins: [react(), {
     });
   },
 }], server: { host: "127.0.0.1", port: 5173, proxy: {
-  "/api/verifier": { target: "http://127.0.0.1:8787", rewrite: p => p.replace(/^\/api\/verifier/, "") },
-  "/api/scorer": { target: "http://127.0.0.1:8788", rewrite: p => p.replace(/^\/api\/scorer/, "") },
+  // Point the dev proxy at hosted services (the Verifier sends no CORS headers), e.g.
+  // DASHBOARD_VERIFIER_TARGET=https://agentpay-verifier.fly.dev DASHBOARD_SCORER_TARGET=https://agentpay-scorer.fly.dev
+  "/api/verifier": { target: process.env.DASHBOARD_VERIFIER_TARGET ?? "http://127.0.0.1:8787", changeOrigin: true,
+    rewrite: p => p.replace(/^\/api\/verifier/, "") },
+  "/api/scorer": { target: process.env.DASHBOARD_SCORER_TARGET ?? "http://127.0.0.1:8788", changeOrigin: true,
+    rewrite: p => p.replace(/^\/api\/scorer/, "") },
 } } });
