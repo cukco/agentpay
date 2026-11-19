@@ -23,3 +23,27 @@ closed as INCONCLUSIVE rather than running an unsafe fallback.
 
 References: [AJV options](https://ajv.js.org/options),
 [RE2/WASM syntax restrictions](https://github.com/google/re2-wasm).
+
+## Relay and closer
+
+The executable wires `createRuntime` into the frozen `/v1/sessions/:id` APIs.
+Vouchers are authenticated before discovery or delivery. The spec is cached only
+after matching on-chain terms. Seller fetches pin validated public DNS addresses,
+disable redirects, bound streamed bodies and have a delivery deadline. For a
+local demo only, `VERIFIER_ALLOW_PRIVATE_SELLERS=true` permits loopback/private
+sellers; leave it false on public servers.
+
+Receipts and aggregate counters commit in one SQLite transaction. Per-session
+serialization prevents duplicate sequence consumption. After a crash, a saved
+voucher without a committed receipt becomes INCONCLUSIVE/21 and is never replayed
+to the seller. Checkpoints, final verdicts, pending transaction hashes and all
+valid conflicting deliveries survive restarts. Closing retries use the pending
+hash before submitting another transaction. Run one Verifier process per SQLite
+volume; process-local locks are not a distributed coordination mechanism.
+
+FAIL and INCONCLUSIVE receipts have amount zero; only PASS has the request price,
+as required by the frozen Buyer SDK. Every 20 requests emits a signed checkpoint.
+Three consecutive FAILs, exhausted cap, a signed close request or the expiry sweep
+close the session. Equivocation evidence is submitted before ordinary settlement.
+Logs contain identifiers, outcomes and timing only, never raw bodies, keys or
+request headers. Oracle outages fail closed as INCONCLUSIVE.
