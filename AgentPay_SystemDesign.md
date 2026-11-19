@@ -752,6 +752,8 @@ Ví dụ: phiên $5 gồm 500 request × $0,01, tất cả PASS: người mua tr
 | `finalize` | 330k | **204k** |
 | **Cả phiên** | 880k (phiên bình thường ~780k) | **617k** |
 
+**Gas bị tính trên Fuji (đo 2026-11-19):** Fuji tính tối thiểu **một nửa gas limit** của giao dịch. Verifier và Keeper từng đặt limit cố định 1M (estimateGas bỏ sót feedback ERC-8004 nằm trong try/catch), nên đóng và chốt mỗi giao dịch bị tính 500k, cả phiên 1,30M. Đã hạ limit: `closeSession`/`closeEmpty` 300k, `proveEquivocation` 500k, `finalize` 400k → cả phiên **656k** (mở 302k, đóng 150k, chốt 204k), feedback vẫn được ghi.
+
 **Gas đi đâu** (đo bằng trace trên fork, bản đầu): phần lớn nhất là **Escrow tự lưu dữ liệu phiên** (~36% lúc mở + ~24% lúc đóng/chốt, mỗi ô storage mới tốn 22,1k), sau đó là feedback ERC-8004 (~106k, 14%), USDC (~96k, 12%), phí cơ bản + calldata (~12%), kiểm chữ ký + đọc Identity + luật người mua (~3%).
 
 **Đã tối ưu** (không đổi interface): xếp gọn storage của phiên từ 10 ô xuống 6 ô lúc mở (`sellerAgentId` lưu 96 bit cùng ô với `seller`, id lớn hơn bị từ chối), không lưu `cumulativeAmount` / `passedAmount` (tính lại từ `lastSeq` / `passCount` × giá, F2). Đã cân nhắc nhưng **không làm**: xóa storage khi kết thúc để được hoàn gas (lợi ~15k nhưng mất dữ liệu trên chain).
