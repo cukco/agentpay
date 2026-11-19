@@ -43,7 +43,7 @@ and refuses to sign incomplete history. Sessions below 100000 USDC base units ar
 as are seller/proven-wallet buyers. Session feedback includes fail-heavy penalties and is
 clamped to 0–100. Each buyer's sessions are weighted by `min(10, log1p(passedAmount/100000))`,
 then all buyers receive equal weight. Final score is
-`round((8*reference + distinctBuyers*real)/(8+distinctBuyers))`.
+`round((5*reference + distinctBuyers*real)/(5+distinctBuyers))` (prior k = 5, `REFERENCE_PRIOR`).
 
 Flags: bit 0 = reference only, bit 1 = blocklisted payment or proven wallet. Blocklisted
 attestations are signed so escrow can reject them with `SellerFlagged`.

@@ -46,7 +46,7 @@ it("real escrow accepts Scorer's attestation, rejects it after expiry; finalized
     functionName: "finalize", args: [id] });
   await chain.publicClient.waitForTransactionReceipt({ hash });
   clock = Number(await chain.now());
-  expect(await (await app.request(`/v1/score/${AGENT_ID}`)).json()).toMatchObject({ realScore: 100, distinctBuyers: 1, sessions: 1, score: 11, flags: 0 });
+  expect(await (await app.request(`/v1/score/${AGENT_ID}`)).json()).toMatchObject({ realScore: 100, distinctBuyers: 1, sessions: 1, score: 17, flags: 0 });
   await chain.advance(3601); clock = Number(await chain.now());
   await expect(open("expired")).rejects.toThrow(/AttestationExpired/);
 }, 120000);
