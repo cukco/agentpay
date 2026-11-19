@@ -1,5 +1,7 @@
 # Kế hoạch của D — Product + QA Lead
 
+> Tiến độ hợp nhất mới nhất: [D_TienDo.md](D_TienDo.md). Các nhánh chức năng có checklist riêng; xem báo cáo để phân biệt code local và tích hợp hoàn chỉnh.
+
 > Phụ trách: Scorer (`packages/agentpay-scorer`), Dashboard (`packages/agentpay-dashboard`), E2E (`packages/agentpay-e2e`), checklist §11.0, bug bash, slide, đạo diễn video, nộp bài.
 > Đọc trước: SystemDesign §5.4, §5.8, §6.11, §11.0, §14.5; `AgentPay_ThietKe.md` A2 (công thức điểm); `packages/agentpay-core/src/api.ts` (API Scorer).
 > Quy ước: Scorer theo `createApp(deps)` + `clock`; E2E chạy mọi service trong cùng một tiến trình.
@@ -8,12 +10,15 @@
 
 ## D1 · H0–H3 · Faucet ✅ · Issues (làm ngay đầu H3, 30 phút)
 
-- [ ] Tạo nhãn trên GitHub: `A`, `B`, `C`, `D`, `contract`, `security`, `e2e`, `demo`, `bug`; milestone `M1`…`M6`.
-- [ ] Mỗi dòng của SystemDesign §11.0 là **1 issue**: tiêu đề `[V#] mô tả ngắn`; nội dung: cơ chế xử lý, test bắt buộc (copy từ file kế hoạch của người phụ trách), người phụ trách. Gắn nhãn + milestone.
-- [ ] Issue "Standup log" (A ghi), issue "Demo checklist" (D giữ).
+- [x] Tạo nhãn trên GitHub: `A`, `B`, `C`, `D`, `contract`, `security`, `e2e`, `demo`, `bug`; milestone `M1`…`M6`.
+- [x] Mỗi dòng của SystemDesign §11.0 là **1 issue**: tiêu đề `[V#] mô tả ngắn`; nội dung: cơ chế xử lý, test bắt buộc (copy từ file kế hoạch của người phụ trách), người phụ trách. Gắn nhãn + milestone.
+- [x] Issue "Standup log" (A ghi), issue "Demo checklist" (D giữ).
 - [ ] Mỗi sáng xin lại USDC ở faucet.circle.com cho `buyer-auto`, `buyer-main`, `attacker`.
 
 **Xong khi:** mỗi dòng §11.0 có 1 issue đúng người.
+
+
+Cập nhật 19/11/2026: 31 issue đã gán đúng GitHub account từ tác giả commit: A=`cukco`, B=`huji4868`, C=`Nguyencongduoc`, D=`huyyhoangg11`. Đã kiểm tra Fuji: buyer-auto 39,76 USDC, buyer-main và attacker mỗi ví 40 USDC; chưa xin faucet lại. Attacker hiện thiếu AVAX nếu cần gửi giao dịch.
 
 ---
 
@@ -185,3 +190,9 @@ D4–D5 triển khai trên nhánh `d/dashboard`. 16 test unit/component, build v
 Browser test: đăng ký → siết → đề xuất nới → hủy → pause; contract chặn mua tiếp bằng BuyerIsPaused. Đã kiểm tra layout mobile 390px.
 Màn Live kết nối API đóng băng; chưa xác nhận trọn luồng live với backend thật do build chưa có endpoint receipts/relay.
 Ví test dùng provider EIP-1193, chưa quay với extension MetaMask thật.
+## Tiến độ D1 (2026-11-19)
+
+Đã tạo 31 issue (#13–#43), nhãn và M1–M6. Xem `D_Issues.md`.
+Mỗi dòng §11.0 có issue chứa test, người phụ trách theo vai A/B/C/D.
+Chưa gán GitHub assignee vì chưa có mapping username; chưa xin faucet do chưa có địa chỉ ví của người dùng.
+Script `scripts/d-checklist.py --apply` chỉ tạo tài nguyên còn thiếu, không ghi đè issue hiện có.
