@@ -15,7 +15,8 @@
     "test:anvil": "vitest run test/e2e-anvil",
     "preflight:fuji": "tsx scripts/fuji-preflight.ts",
     "test:fork": "tsx scripts/test-fork.ts",
-    "test:fuji": "vitest run --config vitest.fuji.config.ts"
+    "test:fuji": "vitest run --config vitest.fuji.config.ts",
+    "demo:check": "tsx scripts/demo-check.ts"
   },
   "dependencies": {
     "@agentpay-demo/buyer-agent": "workspace:*",
