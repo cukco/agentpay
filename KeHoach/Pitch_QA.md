@@ -11,8 +11,8 @@
 5. **Một ví tự tạo 50 giao dịch để tăng uy tín?** Scorer bình quân trong từng người mua trước,
    rồi mỗi người mua một phiếu. Phiên dưới $0,10 PASS không tính; loại ví seller và ví đã chứng minh.
    Nhiều ví Sybil vẫn là rủi ro còn lại, không quảng cáo đã giải quyết hoàn toàn.
-6. **Ví lớn nhưng chưa có phiên AgentPay?** Điểm tham khảo tối đa 40, thấp hơn minScore mặc định 50.
-   Muốn demo với minScore 50 phải có lịch sử thật; không sửa số điểm hiển thị để qua màn demo.
+6. **Ví lớn nhưng chưa có phiên AgentPay?** Điểm tham khảo tối đa 40, cao hơn minScore mặc định 30 (D25),
+   nên seller uy tín ở nơi khác vẫn qua được lúc mới vào; điểm thật dần thay điểm tham khảo (k = 5). Không sửa số điểm hiển thị để qua màn demo.
 7. **Mỗi request có mất gas?** Voucher/Receipt đi off-chain. Các giao dịch mở, đóng và chốt chịu gas;
    số lượng gas và phí phải lấy từ receipt và tham số thật, không dùng giá AVAX hiện tại chưa kiểm tra.
 8. **Vì sao Avalanche thay vì L1 riêng?** MVP dùng USDC, ERC-8004, tooling và ví EVM sẵn có trên Fuji.

@@ -1,12 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { formatUnits } from "viem";
-import type { PolicyParams } from "@agentpay/core";
+import { DEFAULTS, type PolicyParams } from "@agentpay/core";
 import { isTighter, parseMoney } from "../model.js";
 
 export function PolicyForm({ current, disabled, submit }: { current?: PolicyParams; disabled: boolean; submit: (p: PolicyParams) => Promise<void> }) {
   const [cap, setCap] = useState(current ? formatUnits(current.maxPerSession, 6) : "1");
   const [daily, setDaily] = useState(current ? formatUnits(current.dailyCap, 6) : "5");
-  const [score, setScore] = useState(String(current?.minScore ?? 50));
+  const [score, setScore] = useState(String(current?.minScore ?? DEFAULTS.MIN_SCORE));
   const [paused, setPaused] = useState(current?.paused ?? false);
   const [allowlist, setAllowlist] = useState(current?.sellerAllowlistOn ?? false);
   const [error, setError] = useState("");
