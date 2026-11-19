@@ -8,6 +8,7 @@
   "types": "dist/index.d.ts",
   "scripts": {
     "build": "tsc",
+    "start": "node --env-file-if-exists=../../.env dist/index.js",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "dev": "tsx watch src/index.ts",
@@ -15,8 +16,10 @@
   },
   "dependencies": {
     "@agentpay/core": "workspace:*",
-    "viem": "^2.46.3",
-    "@agentpay/seller": "workspace:*"
+    "@agentpay/seller": "workspace:*",
+    "@hono/node-server": "1.19.9",
+    "hono": "4.12.3",
+    "viem": "^2.46.3"
   },
   "devDependencies": {
     "@types/node": "^25.3.3",

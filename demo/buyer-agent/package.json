@@ -8,15 +8,17 @@
   "types": "dist/index.d.ts",
   "scripts": {
     "build": "tsc",
+    "start": "node --env-file-if-exists=../../.env dist/index.js",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "dev": "tsx watch src/index.ts",
     "clean": "rm -rf dist"
   },
   "dependencies": {
+    "@agentpay-demo/seller-avax-price": "workspace:*",
+    "@agentpay/buyer": "workspace:*",
     "@agentpay/core": "workspace:*",
-    "viem": "^2.46.3",
-    "@agentpay/buyer": "workspace:*"
+    "viem": "^2.46.3"
   },
   "devDependencies": {
     "@types/node": "^25.3.3",

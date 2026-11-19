@@ -447,7 +447,7 @@ Phân loại "siết / nới" phải đúng cho **từng trường**, không th�
 - Đọc điểm: `getSummary(agentId, [địa chỉ Escrow], "agentpay", "")`. Registry bắt buộc truyền danh sách client, nên chỉ đếm feedback do Escrow ghi, không bị feedback giả từ ví khác làm nhiễu.
 
 **Off-chain, Scorer:**
-- `score = (k·tham_khảo + n·thật) / (k + n)`, trần điểm tham khảo 40, k = 5–10 (`AgentPay_ThietKe.md` A2). Điểm thật trọng số theo `log(passedAmount)`, có trần cho mỗi người mua (D23).
+- `score = (k·tham_khảo + n·thật) / (k + n)`, trần điểm tham khảo 40, k = 5–10 (`AgentPay_ThietKe.md` A2); Scorer dùng **k = 5** (2026-11-19, trước là 8), `n` = số người mua khác nhau. Bên bán không có dữ liệu ngoài cần ~3 người mua tốt để đạt `minScore` 30. Điểm thật trọng số theo `log(passedAmount)`, có trần cho mỗi người mua (D23).
 - Nguồn tham khảo MVP: lịch sử nhận USDC của `payTo` trên mainnet (qua **Routescan**, không cần key; Glacier dự phòng; Etherscan V2 không có Avalanche ở gói miễn phí, Q8); kết quả Probe; danh sách OFAC và ví lừa đảo.
 - **Ký score attestation** (`ScoreAttestation`, §4.2) hạn tối đa 1 giờ. Escrow **luôn** xác minh khi mở phiên (ràng buộc `agentId` ↔ ví, §5.1.2), kiểm thêm điểm nếu `minScore > 0`. Chỉ ký `wallet` khi trùng ví nhận tiền trong file đăng ký ERC-8004; gắn cờ bit 1 nếu ví nằm trong danh sách OFAC/lừa đảo.
 - **Chống thổi điểm trong MVP** (V13):
@@ -458,7 +458,7 @@ Phân loại "siết / nới" phải đúng cho **từng trường**, không th�
   - Dashboard hiện số **người mua khác nhau** bên cạnh điểm.
   - Sau MVP: loại ví được bên bán nạp tiền, trọng số theo tuổi ví và uy tín người mua.
 - **Probe:** gọi thử endpoint của bên bán theo chu kỳ, kiểm 402 và Spec có hợp lệ không; thỉnh thoảng mua thử.
-- `minScore` mặc định = 50 (D25), cao hơn trần điểm tham khảo (40), nên bên bán chỉ có điểm tham khảo không nhận được phiên với luật mặc định.
+- `minScore` mặc định = **30** (D25, đổi 2026-11-19), **thấp hơn** trần điểm tham khảo (40): bên bán uy tín ở nền tảng khác (lịch sử nhận USDC mainnet đã chứng minh sở hữu + Probe) mở được phiên đầu tiên mà không cần dữ liệu AgentPay (chống cold start, `AgentPay_ThietKe.md` A). Bên bán không có dữ liệu ngoài (điểm 0) hoặc chỉ có Probe (5) vẫn bị chặn. Cờ `REFERENCE_ONLY` chưa được contract dùng; làn "phiên nhỏ cho bên bán chỉ có điểm tham khảo" (A3) để sau MVP.
 
 ### 5.5 Seller SDK (middleware cho bên bán)
 
@@ -977,7 +977,7 @@ V17 (ERC-1271) và V-OWN (mất khóa owner của Policy Wallet) đã bỏ cùng
 |---|---|
 | D23 | Feedback mỗi phiên = tỉ lệ PASS (0–100), trọng số theo `log(passedAmount)`, có trần cho mỗi người mua |
 | D24 | Điểm âm nặng khi FAIL ≥ 50% số request trong phiên |
-| D25 | `minScore` mặc định = **50** |
+| D25 | `minScore` mặc định = **30** (2026-11-19, trước là 50): dưới trần điểm tham khảo 40 để bên bán uy tín ở nền tảng khác vượt được cold start; chỉ là mặc định của SDK/Dashboard, contract không đổi |
 | D26 | Uy tín của người mua: để sau MVP |
 
 **F. Sản phẩm (cho slide)**

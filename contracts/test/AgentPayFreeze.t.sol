@@ -2,12 +2,17 @@
 pragma solidity ^0.8.28;
 
 import {Test} from "forge-std/Test.sol";
+import {MerkleProof} from "@openzeppelin/contracts/utils/cryptography/MerkleProof.sol";
 import {IAgentPaySessionEscrow as I} from "../src/interfaces/IAgentPaySessionEscrow.sol";
 import {AgentPayHashes as H} from "../src/libraries/AgentPayHashes.sol";
 import {AgentPayConstants as C} from "../src/libraries/AgentPayConstants.sol";
 
 /// @dev Exposes the calldata-based library helpers.
 contract HashHarness {
+    function hashDelivery(I.Delivery calldata d) external pure returns (bytes32) {
+        return H.hashDelivery(d);
+    }
+
     function openNonce(I.OpenParams calldata p, bytes32 salt) external pure returns (bytes32) {
         return H.openNonce(p, salt);
     }
@@ -117,6 +122,26 @@ contract AgentPayFreezeTest is Test {
     function test_requestHash() public view {
         bytes32 rh = keccak256(abi.encode("GET", "https://seller.example/v1/price/AVAX", keccak256("")));
         assertEq(rh, vm.parseJsonBytes32(json, ".requestHash"));
+    }
+
+    function test_sdkDigestsAndThirdReceiptProof() public view {
+        uint256 sid = H.sessionId(BUYER, h.openNonce(_params(), SALT));
+        bytes32 ds = H.domainSeparator(H.DOMAIN_NAME, CHAIN_ID, ESCROW);
+        bytes32 request = vm.parseJsonBytes32(json, ".requestHash");
+        I.Delivery memory delivery = I.Delivery(sid, 3, request, SALT, _params().specHash);
+        assertEq(_digest(ds, h.hashDelivery(delivery)), vm.parseJsonBytes32(json, ".deliveryDigest"));
+        uint256 deadline = _params().expiry;
+        assertEq(_digest(ds, keccak256(abi.encode(H.CLOSE_REQUEST_TYPEHASH, sid, deadline))),
+            vm.parseJsonBytes32(json, ".closeRequestDigest"));
+        assertEq(_digest(ds, keccak256(abi.encode(H.PAUSE_BUYER_TYPEHASH, BUYER, uint256(1), deadline))),
+            vm.parseJsonBytes32(json, ".pauseBuyerDigest"));
+
+        bytes32 leaf = keccak256(abi.encode(H.RECEIPT_TYPEHASH, sid, uint32(3), request, SALT,
+            uint8(1), uint16(0), uint128(10_000), uint64(1_799_999_000), bytes32(0)));
+        assertEq(_digest(ds, leaf), vm.parseJsonBytes32(json, ".receiptDigest"));
+        bytes32[] memory proof = vm.parseJsonBytes32Array(json, ".thirdReceiptProof");
+        assertEq(proof.length, 3);
+        assertTrue(MerkleProof.verify(proof, vm.parseJsonBytes32(json, ".receiptsRoot"), leaf));
     }
 
     function test_digests() public view {

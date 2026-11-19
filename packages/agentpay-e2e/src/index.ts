@@ -1,2 +1,2 @@
-// Scaffold. Interfaces are frozen in @agentpay/core (types, eip712, hash, api). See AgentPay_KeHoach_3Ngay.md §4.
+export { startStack, type Stack } from "./harness.js";
 export const COMPONENT = "@agentpay/e2e" as const;

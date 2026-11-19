@@ -6,11 +6,12 @@ import {
 } from "@agentpay/core";
 import { Hono } from "hono";
 import {
-  BaseError, ContractFunctionRevertedError, encodeEventTopics, erc20Abi, isAddressEqual, parseAbi,
+  encodeEventTopics, erc20Abi, isAddressEqual, parseAbi,
   recoverTypedDataAddress, serializeSignature, type Address, type Hex,
   type PublicClient, type WalletClient,
 } from "viem";
 import { z } from "zod";
+import { contractRevertReason } from "./errors.js";
 
 const address = z.custom<Address>(value => typeof value === "string" && /^0x[0-9a-f]{40}$/i.test(value));
 const bytes = (length: number) => z.custom<Hex>(value =>
@@ -113,11 +114,7 @@ export function createApp({ publicClient, walletClient, escrow, usdc, clock }: D
 
   function reason(error: unknown): string {
     if (error instanceof PaymentError) return error.message;
-    if (error instanceof BaseError) {
-      const revert = error.walk(cause => cause instanceof ContractFunctionRevertedError);
-      if (revert instanceof ContractFunctionRevertedError && revert.data?.errorName) return revert.data.errorName;
-    }
-    return "CHAIN_ERROR";
+    return contractRevertReason(error) ?? "CHAIN_ERROR";
   }
 
   app.get("/supported", context => context.json({ kinds: [{ x402Version: 2, scheme: SCHEME, network: NETWORK.fuji }] }));

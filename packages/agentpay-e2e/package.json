@@ -11,20 +11,26 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "dev": "tsx watch src/index.ts",
-    "clean": "rm -rf dist"
+    "clean": "rm -rf dist",
+    "test:anvil": "vitest run test/e2e-anvil",
+    "preflight:fuji": "tsx scripts/fuji-preflight.ts",
+    "test:fork": "tsx scripts/test-fork.ts"
   },
   "dependencies": {
-    "@agentpay/core": "workspace:*",
-    "viem": "^2.46.3",
     "@agentpay/buyer": "workspace:*",
+    "@agentpay/core": "workspace:*",
+    "@agentpay/facilitator": "workspace:*",
+    "@agentpay/keeper": "workspace:*",
+    "@agentpay/scorer": "workspace:*",
     "@agentpay/seller": "workspace:*",
     "@agentpay/verifier": "workspace:*",
-    "@agentpay/facilitator": "workspace:*",
-    "@agentpay/scorer": "workspace:*",
-    "@agentpay/keeper": "workspace:*"
+    "@hono/node-server": "^1.14.0",
+    "viem": "^2.46.3"
   },
   "devDependencies": {
     "@types/node": "^25.3.3",
+    "hono": "^4.12.3",
+    "playwright": "1.56.1",
     "tsx": "^4.21.0",
     "typescript": "^5.7.0",
     "vitest": "^3.1.0"

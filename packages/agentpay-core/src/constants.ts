@@ -72,7 +72,8 @@ export const DEFAULTS = {
   /** D13 range $0.03–0.05; final value fixed after gas measurement (H24). */
   SESSION_FEE: 40_000n,
   FEE_BPS: 50,
-  MIN_SCORE: 50,
+  /** D25 (2026-11-19): 30 < REFERENCE_SCORE_CAP, so a seller with strong history elsewhere can start (cold start). */
+  MIN_SCORE: 30,
   /** D9: 30–60 s for the testnet demo. */
   CHALLENGE_WINDOW_DEMO_SEC: 60,
   REFERENCE_SCORE_CAP: 40,
