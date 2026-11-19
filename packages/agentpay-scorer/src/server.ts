@@ -35,7 +35,7 @@ export function startScorer(env: NodeJS.ProcessEnv) {
         const payTo = await chain.wallet(BigInt(id));
         const previous = db.seller(id);
         db.saveSeller({ agentId: id, payTo, endpoints: [env.SELLER_ENDPOINT], mainnetWallets:
-          previous?.payTo.toLowerCase() === payTo.toLowerCase() ? previous.mainnetWallets : [], lastProbe: null });
+          previous?.payTo.toLowerCase() === payTo.toLowerCase() ? previous.mainnetWallets : [], proofVersion: previous?.proofVersion, lastProbe: null });
       }
       for (const seller of db.sellers()) await app.request(`/v1/score/${seller.agentId}`);
     } catch { console.error("Scorer refresh failed; will retry"); }

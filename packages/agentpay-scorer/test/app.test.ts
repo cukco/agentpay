@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { walletProofMessage, verifyScoreAttestation } from "@agentpay/core";
 import { privateKeyToAccount } from "viem/accounts";
 import type { PublicClient } from "viem";
+import { walletLinkAuthorizationMessage } from "../src/proof.js";
 import { createApp } from "../src/app.js";
 import { openDatabase } from "../src/db.js";
 import { MAINNET_USDC } from "../src/sources/routescan.js";
@@ -26,8 +27,8 @@ async function proof(id = "12", age = 0, signer = seller) {
   const issuedAt = new Date((now - age) * 1000).toISOString();
   return { mainnetWallet: seller.address, issuedAt, signature: await signer.signMessage({ message: walletProofMessage(id, seller.address, issuedAt) }) };
 }
-async function post(app: ReturnType<typeof createApp>, body: unknown, id = "12") {
-  return app.request(`/v1/sellers/${id}/wallet-proof`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+async function post(app: ReturnType<typeof createApp>, body: unknown, id = "12", authorization?: string) {
+  return app.request(`/v1/sellers/${id}/wallet-proof`, { method: "POST", headers: { "content-type": "application/json", ...(authorization ? { "X-AgentPay-Wallet-Authorization": authorization } : {}) }, body: JSON.stringify(body) });
 }
 
 describe("Scorer API", () => {
@@ -46,6 +47,40 @@ describe("Scorer API", () => {
     const { app } = setup();
     expect((await post(app, await proof("12", 0, other))).status).toBe(400);
     expect((await post(app, await proof("13"))).status).toBe(400);
+  });
+  it("rejects a valid unrelated wallet proof without the registered payment wallet's consent", async () => {
+    const { app, db } = setup();
+    const issuedAt = new Date(now * 1000).toISOString();
+    const p = { mainnetWallet: other.address, issuedAt, signature: await other.signMessage({ message: walletProofMessage("12", other.address, issuedAt) }) };
+    expect((await post(app, p)).status).toBe(403);
+    const forged = await other.signMessage({ message: walletLinkAuthorizationMessage("12", p, 43113, config.escrow, seller.address) });
+    expect((await post(app, p, "12", forged)).status).toBe(403);
+    expect(db.seller("12")?.mainnetWallets).toEqual([]);
+  });
+  it("accepts dual proof and binds consent to agent, target wallet, chain, escrow and timestamp", async () => {
+    const { app, db } = setup();
+    const issuedAt = new Date(now * 1000).toISOString();
+    const p = { mainnetWallet: other.address, issuedAt, signature: await other.signMessage({ message: walletProofMessage("12", other.address, issuedAt) }) };
+    const sign = (id: string, input = p, chain = 43113, escrow = config.escrow) => seller.signMessage({ message: walletLinkAuthorizationMessage(id, input, chain, escrow, seller.address) });
+    for (const signature of [await sign("13"), await sign("12", p, 1), await sign("12", p, 43113, seller.address),
+      await sign("12", { ...p, mainnetWallet: scorer.address }), await sign("12", { ...p, issuedAt: new Date((now - 1) * 1000).toISOString() })]) {
+      expect((await post(app, p, "12", signature)).status).toBe(403);
+    }
+    expect((await post(app, p, "12", await sign("12"))).status).toBe(200);
+    expect(db.seller("12")?.mainnetWallets).toEqual([other.address]);
+  });
+  it("invalidates legacy links before using their history", async () => {
+    const { app, db, mainnetFetch } = setup();
+    db.saveSeller({ agentId: "12", payTo: seller.address, endpoints: [], mainnetWallets: [other.address], lastProbe: null });
+    expect((await app.request("/v1/score/12")).status).toBe(200);
+    expect(mainnetFetch).not.toHaveBeenCalled();
+    expect(db.seller("12")?.mainnetWallets).toEqual([]);
+  });
+  it("refuses a link when payment wallet rotates before persistence", async () => {
+    const { app, chain, db } = setup();
+    chain.wallet.mockResolvedValueOnce(seller.address).mockResolvedValue(other.address);
+    expect((await post(app, await proof())).status).toBe(409);
+    expect(db.seller("12")?.mainnetWallets).toEqual([]);
   });
   it("gracefully drops Routescan when unavailable", async () => {
     const { app, mainnetFetch } = setup(); await post(app, await proof());

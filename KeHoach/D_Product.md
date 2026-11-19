@@ -163,3 +163,8 @@ D2–D3 đã triển khai; 18 test gồm API, nguồn và Anvil. Xem README pack
 Scorer đọc sự kiện mở/feedback và trạng thái phiên cuối tại cùng một block để bao gồm settlement, resolution và equivocation.
 Snapshot OFAC có nguồn/hash; ví attacker được thêm qua ATTACKER_ADDRESS khi có địa chỉ demo.
 Chưa công bố endpoint public hoặc bàn giao qua tin nhắn cho A/C.
+
+QA-03 bổ sung: liên kết ví mainnet khác cần chữ ký cho phép từ agentWallet hiện tại qua
+header X-AgentPay-Wallet-Authorization; body API/core giữ nguyên. Chữ ký ràng buộc agent,
+ví đích, thời gian, chain và escrow. Xóa proof legacy chưa có xác thực; A/C cần review
+cách tích hợp header trước public rollout. Xem README và regression test.

@@ -6,6 +6,8 @@ export interface Seller {
   payTo: Address;
   endpoints: string[];
   mainnetWallets: Address[];
+  /** v1 requires authorization from the current registered payment wallet. */
+  proofVersion?: 1;
   lastProbe: { at: number; ok: boolean } | null;
 }
 
