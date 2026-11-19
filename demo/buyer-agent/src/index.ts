@@ -118,8 +118,10 @@ async function main() {
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
-  void main().catch(() => {
-    console.error("Buyer demo stopped. Check Seller/Verifier/Scorer/Facilitator, wallet policy and Keeper.");
+  void main().catch((error: unknown) => {
+    // One short line (no stack, no env) so a failed take shows why, e.g. OverDailyCap or a timeout.
+    const reason = error instanceof Error ? `${error.name}: ${error.message.split(/\r?\n/, 1)[0]!.slice(0, 160)}` : "unknown error";
+    console.error(`Buyer demo stopped (${reason}). Check Seller/Verifier/Scorer/Facilitator, wallet policy and Keeper.`);
     process.exitCode = 1;
   });
 }
