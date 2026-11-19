@@ -14,6 +14,8 @@ import type { BuyerSession, BuyerStore } from "./store.js";
 const cancellationAbi = parseAbi(["function cancelAuthorization(address authorizer, bytes32 nonce, uint8 v, bytes32 r, bytes32 s)"]);
 const SESSION_READ_BUDGET_MS = 12_000;
 const SESSION_READ_RETRY_MS = 500;
+/** Scorer recomputes history before signing; 5 s was too tight once a seller had dozens of sessions on Fuji. */
+const ATTESTATION_TIMEOUT_MS = 10_000;
 
 export class BuyerSessionPolicyError extends Error {
   constructor(readonly code: "OverPerSession" | "BadScore") {
@@ -80,7 +82,7 @@ export async function open(deps: BuyerModeOptions, store: BuyerStore, payment: P
   const [asset, scorer, signed] = await Promise.all([
     deps.publicClient.readContract({ address: escrow, abi: escrowViews, functionName: "usdc" }),
     deps.publicClient.readContract({ address: escrow, abi: escrowViews, functionName: "scorerSigner" }),
-    json<AttestationResponse>(deps, endpoint(deps.scorerUrl, ROUTES.scorer.attestation(terms.sellerAgentId)) + "?wallet=" + terms.seller, 5000),
+    json<AttestationResponse>(deps, endpoint(deps.scorerUrl, ROUTES.scorer.attestation(terms.sellerAgentId)) + "?wallet=" + terms.seller, ATTESTATION_TIMEOUT_MS),
   ]);
   if (!isAddressEqual(asset, offer.asset)) throw new Error("Payment asset differs from escrow USDC");
   const attestation = fromWire<ScoreAttestation>("ScoreAttestation", signed.attestation.message);
