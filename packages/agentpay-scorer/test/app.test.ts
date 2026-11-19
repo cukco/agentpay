@@ -6,22 +6,34 @@ import { walletLinkAuthorizationMessage } from "../src/proof.js";
 import { createApp } from "../src/app.js";
 import { openDatabase } from "../src/db.js";
 import { MAINNET_USDC } from "../src/sources/routescan.js";
+import { BASE_USDC } from "../src/sources/alchemy.js";
+import { referenceScore } from "../src/score/reference.js";
 
 const seller = privateKeyToAccount(`0x${"1".padStart(64, "0")}`);
 const scorer = privateKeyToAccount(`0x${"2".padStart(64, "0")}`);
 const other = privateKeyToAccount(`0x${"3".padStart(64, "0")}`);
 const now = 1800000000;
+const baseUrl = "https://base-rpc.example/v2/test-key";
+const baseTransfer = {
+  uniqueId: "base-log-1", category: "erc20", from: other.address, to: seller.address,
+  rawContract: { address: BASE_USDC, value: "0x3d0900", decimal: "0x6" },
+  metadata: { blockTimestamp: new Date((now - 86400 * 800) * 1000).toISOString() },
+};
 const config = { chainId: 43113, escrow: other.address, identity: other.address, reputation: other.address, startBlock: 0n };
 const databases: ReturnType<typeof openDatabase>[] = [];
 afterEach(() => { databases.splice(0).forEach(d => d.close()); });
-function setup(blocked = false) {
+function setup(blocked = false, alchemyBaseUrl?: string) {
   const db = openDatabase(); databases.push(db);
   const chain = { wallet: vi.fn(async () => seller.address), history: vi.fn(async () => ({ sessions: [], summary: { count: "0", value: "0", decimals: 0 }, block: "1" })) };
-  const mainnetFetch = vi.fn(async () => Response.json({ status: "1", result: [{ contractAddress: MAINNET_USDC, to: seller.address,
-    from: other.address, tokenDecimal: "6", value: "1000000000", timeStamp: String(now - 86400 * 400), hash: `0x${"1".repeat(64)}` }] }));
+  const baseFetch = vi.fn(async () => Response.json({ result: { transfers: [baseTransfer] } }));
+  const mainnetFetch = vi.fn<typeof fetch>(async input => {
+    if (String(input) === baseUrl) return baseFetch();
+    return Response.json({ status: "1", result: [{ contractAddress: MAINNET_USDC, to: seller.address,
+      from: other.address, tokenDecimal: "6", value: "1000000000", timeStamp: String(now - 86400 * 400), hash: `0x${"1".repeat(64)}` }] });
+  });
   const app = createApp({ db, publicClient: {} as PublicClient, mainnetFetch, clock: () => now, signer: scorer, config, chain,
-    blocked: () => blocked });
-  return { app, db, chain, mainnetFetch };
+    blocked: () => blocked, alchemyBaseUrl });
+  return { app, db, chain, mainnetFetch, baseFetch };
 }
 async function proof(id = "12", age = 0, signer = seller) {
   const issuedAt = new Date((now - age) * 1000).toISOString();
@@ -32,13 +44,61 @@ async function post(app: ReturnType<typeof createApp>, body: unknown, id = "12",
 }
 
 describe("Scorer API", () => {
-  it("does not query history until ownership is proven (V14)", async () => {
-    const { app, mainnetFetch } = setup();
+  it.each([undefined, baseUrl])("only queries enabled sources after wallet proof (Base URL %s)", async alchemyBaseUrl => {
+    const { app, mainnetFetch, baseFetch } = setup(false, alchemyBaseUrl);
     expect(await (await app.request("/v1/score/12")).json()).toMatchObject({ score: 0, flags: 1, distinctBuyers: 0 });
     expect(mainnetFetch).not.toHaveBeenCalled();
     expect((await post(app, await proof())).status).toBe(200);
-    expect(await (await app.request("/v1/score/12")).json()).toMatchObject({ score: 23, flags: 1 });
-    await app.request("/v1/score/12"); expect(mainnetFetch).toHaveBeenCalledTimes(1);
+    const expected = alchemyBaseUrl ? { transactions: 2, totalUsd: 1004, senders: 1, ageMonths: 800 / 30 }
+      : { transactions: 1, totalUsd: 1000, senders: 1, ageMonths: 400 / 30 };
+    expect(await (await app.request("/v1/score/12")).json()).toMatchObject({ referenceScore: referenceScore(expected, false), flags: 1 });
+    await app.request("/v1/score/12");
+    expect(mainnetFetch).toHaveBeenCalledTimes(alchemyBaseUrl ? 2 : 1);
+    expect(baseFetch).toHaveBeenCalledTimes(alchemyBaseUrl ? 1 : 0);
+  });
+  it("uses Avalanche alone and does not persist or return a failed Base URL", async () => {
+    const { app, db, baseFetch } = setup(false, baseUrl);
+    const input = vi.spyOn(db, "input");
+    baseFetch.mockResolvedValueOnce(Response.json({ result: { transfers: [baseTransfer], pageKey: "next" } }))
+      .mockRejectedValueOnce(new Error(`Could not reach ${baseUrl}`));
+    expect((await post(app, await proof())).status).toBe(200);
+    const body = await (await app.request("/v1/score/12")).text();
+    expect(JSON.parse(body)).toMatchObject({ score: 23, flags: 1 });
+    expect(body).not.toContain(baseUrl);
+    expect(baseFetch).toHaveBeenCalledTimes(2);
+    expect(input).toHaveBeenCalledWith("12", `alchemy-base:${seller.address.toLowerCase()}`, null, now);
+    expect(JSON.stringify(input.mock.calls)).not.toContain(baseUrl);
+  });
+  it("caps a proven wallet's combined score with the probe bonus", async () => {
+    const { app, db, baseFetch } = setup(false, baseUrl);
+    expect((await post(app, await proof())).status).toBe(200);
+    const linked = db.seller("12")!;
+    db.saveSeller({ ...linked, lastProbe: { at: now, ok: true } });
+    baseFetch.mockResolvedValueOnce(Response.json({ result: { transfers: [{
+      ...baseTransfer, rawContract: { ...baseTransfer.rawContract, value: "0x9502f9000" },
+    }] } }));
+    expect(await (await app.request("/v1/score/12")).json()).toMatchObject({ referenceScore: 40, score: 40 });
+  });
+  it("takes the strongest proven wallet's score independently of the other wallet", async () => {
+    const { app, baseFetch } = setup(false, baseUrl);
+    expect((await post(app, await proof())).status).toBe(200);
+    const issuedAt = new Date(now * 1000).toISOString();
+    const p = { mainnetWallet: other.address, issuedAt, signature: await other.signMessage({
+      message: walletProofMessage("12", other.address, issuedAt),
+    }) };
+    const authorization = await seller.signMessage({
+      message: walletLinkAuthorizationMessage("12", p, config.chainId, config.escrow, seller.address),
+    });
+    expect((await post(app, p, "12", authorization)).status).toBe(200);
+    baseFetch.mockResolvedValueOnce(Response.json({ result: { transfers: [baseTransfer] } }))
+      .mockResolvedValueOnce(Response.json({ result: { transfers: [{
+        ...baseTransfer, to: other.address, from: seller.address,
+        rawContract: { ...baseTransfer.rawContract, value: `0x${(3_000_000_000n).toString(16)}` },
+      }] } }));
+    expect(await (await app.request("/v1/score/12")).json()).toMatchObject({
+      referenceScore: referenceScore({ transactions: 1, totalUsd: 3000, senders: 1, ageMonths: 800 / 30 }, false),
+    });
+    expect(baseFetch).toHaveBeenCalledTimes(2);
   });
   it.each([601, -1])("rejects expired/future proof (%s seconds)", async age => {
     expect((await post(setup().app, await proof("12", age))).status).toBe(400);

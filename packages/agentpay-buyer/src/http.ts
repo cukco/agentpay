@@ -1,5 +1,12 @@
 import type { BuyerCommonOptions } from "./buyer.js";
 
+export class HttpTimeoutError extends Error {
+  constructor(reason: DOMException) {
+    super(reason.message, { cause: reason });
+    this.name = "TimeoutError";
+  }
+}
+
 export function endpoint(base: string, path: string): string {
   const url = new URL(base);
   if ((url.protocol !== "https:" && url.protocol !== "http:") || url.username || url.password || url.search || url.hash) {
@@ -29,6 +36,9 @@ export async function json<T>(deps: BuyerCommonOptions, url: string, timeoutMs: 
   });
   try {
     return await Promise.race([request, timeout]);
+  } catch (error) {
+    if (signal.aborted && error === signal.reason) throw new HttpTimeoutError(signal.reason);
+    throw error;
   } finally {
     signal.removeEventListener("abort", abort);
   }

@@ -6,9 +6,9 @@ Chưa quay/chưa có giao dịch Fuji của lượt demo này. Không thay bằn
 ## Điều kiện trước khi quay
 
 - Tích hợp PR Scorer và Dashboard của D, SDK/demo của C, relay/checks/receipts của B.
-- Scorer phải có điểm thật ≥ 50 cho seller; điểm tham khảo trần 40 không đủ với luật mặc định.
+- Seller chính (agent 306, `https://agentpay-seller.fly.dev/v1/price/AVAX`) phải có điểm ≥ 30; hiện 45 (4 người mua, điểm thật 95,75). Kiểm lại bằng `GET https://agentpay-scorer.fly.dev/v1/score/306` trước khi quay.
 - `buyer-main` là ví MetaMask được người dùng kiểm soát; `buyer-auto` là ví test riêng đã funded.
-- Luật buyer: $5/phiên, $10/ngày, minScore 50. Seller phụ có điểm < 50 để quay BadScore.
+- Luật buyer: $5/phiên, $10/ngày, minScore 30 (mặc định D25). Seller phụ điểm thấp: agent 337, `LOW_SCORE_SELLER_URL=https://agentpay-low-seller.fly.dev/v1/price/AVAX`, điểm 0, để quay BadScore. Ví `buyer-auto` đã đăng ký luật này (admin = `buyer-main`).
 - Đồng nhất escrow, USDC, sellerAgentId, verifier, scorerSigner giữa các service và ví.
 - Đọc `sessionFee` thực tế trước khi quay. Ví dụ slide dùng $0,05 và feeBps=50; Anvil fixture dùng $0,04.
 - Challenge window 30 giây. Chuẩn bị dashboard, Snowtrace, terminal Buyer, màn approve; tắt thông báo máy.
@@ -30,7 +30,7 @@ Scorer, Verifier, Facilitator, Keeper phải đang chạy. Giữ terminal chứa
 | Thời gian | Màn hình, người thao tác | Thao tác/lệnh | Lời thoại tiếng Việt | Chữ trên màn hình |
 |---|---|---|---|---|
 | 00:00–00:20 | Slide vấn đề; D nói | Chuyển slide 2, không gõ lệnh | Agent có thể mua API tự động, nhưng dữ liệu sai vẫn có thể làm mất tiền. Ký quỹ từng request lại tốn quá nhiều giao dịch. AgentPay gộp thanh toán theo phiên và kiểm định từng kết quả. | Không đạt thì không trả |
-| 00:20–00:40 | Dashboard + MetaMask; D thao tác, A kiểm chain | Kết nối Fuji → nhập $5, $10, 50 → Đăng ký luật → xác nhận ví | Người dùng đặt giới hạn cho ví EOA: năm đô mỗi phiên, mười đô mỗi ngày, điểm tối thiểu năm mươi. Siết luật có hiệu lực ngay; nới luật phải chờ. | $5/phiên · $10/ngày · minScore 50 |
+| 00:20–00:40 | Dashboard + MetaMask; D thao tác, A kiểm chain | Kết nối Fuji → nhập $5, $10, 30 → Đăng ký luật → xác nhận ví | Người dùng đặt giới hạn cho ví EOA: năm đô mỗi phiên, mười đô mỗi ngày, điểm tối thiểu ba mươi. Siết luật có hiệu lực ngay; nới luật phải chờ. | $5/phiên · $10/ngày · minScore 30 |
 | 00:40–01:00 | Terminal riêng + trang approve; C thao tác | `pnpm --filter @agentpay-demo/buyer-agent start -- --mode approve --calls 18 --scenario all`; mở URL approve riêng | Tôi duyệt một phiên một đô, thấy rõ bên bán, giá và hạn mức. Agent chỉ giữ khóa tạm để ký Voucher trong phiên; Facilitator khóa USDC vào Escrow. | 1 lần duyệt · $1 được ký quỹ |
 | 01:00–01:40 | Dashboard Live, Buyer terminal; C thao tác | D nhập sessionId do CLI in ra; để 15 request PASS tự chạy | Mỗi request giá một cent. Mười lăm kết quả đạt kiểm định được ghi bằng Receipt có chữ ký. Các request dùng Voucher off-chain; không cần một giao dịch chain cho mỗi lần gọi. | PASS 1 → 15 · $0,01/request |
 | 01:40–02:10 | Dashboard Live + log đã che; C thao tác, B theo dõi | Demo tự bật lỗi +20% từ request 16; chờ 3 FAIL, closeSession và Keeper finalize | Khi giá bên bán lệch hai mươi phần trăm, kiểm định không đạt. Ba lần lỗi liên tiếp đóng phiên. Bên bán chỉ được tính tiền phần PASS; Keeper chốt sau cửa sổ khiếu nại. | FAIL ×3 · ORACLE_DEVIATION |

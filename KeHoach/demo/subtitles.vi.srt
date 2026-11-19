@@ -4,7 +4,7 @@ Agent mua API tự động, nhưng dữ liệu sai vẫn có thể làm mất ti
 
 2
 00:00:20,000 --> 00:00:40,000
-Đặt luật cho ví EOA: năm đô mỗi phiên, mười đô mỗi ngày, điểm tối thiểu năm mươi.
+Đặt luật cho ví EOA: năm đô mỗi phiên, mười đô mỗi ngày, điểm tối thiểu ba mươi.
 
 3
 00:00:40,000 --> 00:01:00,000

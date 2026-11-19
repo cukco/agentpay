@@ -31,11 +31,19 @@ min(40, 10*log10(1 + incomingUSDCTransactions)
         + min(10, ageInMonths) + (valid402Probe ? 5 : 0))
 ```
 
-Only proven wallets are queried on Avalanche mainnet. Routescan is cached for one hour;
-errors are cached for 60 seconds and contribute no score. Pagination is bounded to 10,000
-records: larger histories are unavailable rather than silently truncated. Outgoing,
-self, failed and duplicate transfers are excluded. With multiple proofs the strongest
-individual reference score is used, avoiding overlap between wallet histories.
+Scorer queries wallets that completed wallet proof. Routescan covers Avalanche mainnet
+(43114). Set the optional `ALCHEMY_BASE_URL` to the credential-bearing Alchemy Base
+mainnet (8453) endpoint, such as `https://base-mainnet.g.alchemy.com/v2/<api-key>`.
+Store this URL as a service secret.
+
+Scorer adds incoming USDC amounts and transfer counts across chains for each wallet,
+counts distinct senders across both chains, and measures age from the earliest qualifying
+receipt. It uses the strongest proven wallet's score and caps the reference score at 40,
+including any probe bonus. Outgoing, self, failed, zero-value and duplicate transfers
+are excluded. A missing Base URL or an incomplete Base history leaves the Avalanche
+history available for scoring. Each source reads at most ten pages per wallet. Complete
+histories are cached for one hour and unavailable histories for 60 seconds.
+See the [Alchemy Transfers API](https://www.alchemy.com/docs/data/transfers-api/transfers-endpoints/alchemy-get-asset-transfers).
 
 Real score reads escrow events and terminal session state at a fixed block, cross-checks
 successful feedback count against ERC-8004 `getSummary(agentId,[escrow],"agentpay","")`,

@@ -14,9 +14,12 @@
     "clean": "rm -rf dist",
     "test:anvil": "vitest run test/e2e-anvil",
     "preflight:fuji": "tsx scripts/fuji-preflight.ts",
-    "test:fork": "tsx scripts/test-fork.ts"
+    "test:fork": "tsx scripts/test-fork.ts",
+    "test:fuji": "vitest run --config vitest.fuji.config.ts"
   },
   "dependencies": {
+    "@agentpay-demo/buyer-agent": "workspace:*",
+    "@agentpay-demo/seller-avax-price": "workspace:*",
     "@agentpay/buyer": "workspace:*",
     "@agentpay/core": "workspace:*",
     "@agentpay/facilitator": "workspace:*",

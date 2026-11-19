@@ -6,7 +6,9 @@ Build contract và các package một lần từ gốc repo. `pnpm --filter @age
 
 Điền môi trường qua shell hoặc `.env` ở gốc repo. Seller dùng `SELLER_PRIVATE_KEY`, `SELLER_AGENT_ID`, `FUJI_RPC_URL_1`, `AVAX_MAINNET_RPC_URL_1` và `DEMO_FAULT_TOKEN`. Buyer dùng `SELLER_URL` đầy đủ đến `/v1/price/AVAX`, cùng token công tắc lỗi, `FACILITATOR_URL`, `SCORER_URL`, RPC và `BUYER_MAIN_ADDRESS`. Màn chính sách dùng `LOW_SCORE_SELLER_URL` và `BUYER_AUTO_PRIVATE_KEY`. Seller mặc định bind `127.0.0.1:4021`. Nếu Verifier chạy trên máy khác, cấu hình `HOST` và URL Seller mà Verifier truy cập được. Domain của cả hai Seller phải khớp hồ sơ ERC-8004.
 
-Chuẩn bị trước luật Buyer, ví `buyer-main` trên Fuji, ví auto có AVAX và USDC, Verifier đã active và Seller có điểm từ 50. Dùng một Seller điểm dưới 50 cho ca `BadScore`. Với màn 1, D thực hiện `registerBuyer` trên dashboard theo §14.5. Phiên demo dùng cap 1 USDC, giá 0,01 USDC/request và cửa sổ khiếu nại 30 giây.
+Chuẩn bị trước luật Buyer, ví `buyer-main` trên Fuji, ví auto có AVAX và USDC, cùng Verifier đã active. Với ngưỡng mặc định `minScore = 30`, Seller đạt từ 30 điểm qua điều kiện điểm. Dùng Seller dưới 30 điểm cho ca `BadScore`. Với màn 1, D thực hiện `registerBuyer` trên dashboard theo §14.5. Phiên demo dùng cap 1 USDC, giá 0,01 USDC/request và cửa sổ khiếu nại 30 giây.
+
+Theo bàn giao của A, agent 306 đạt 45 điểm trong lần chạy Fuji ngày 19/11/2026. Khi chuẩn bị demo, dùng điểm hiện tại để chọn Seller. [Bàn giao Fuji của A](../KeHoach/A_Gui_C_2026-11-19.md)
 
 ## Hai lệnh chạy
 
@@ -22,12 +24,12 @@ Dùng `--scenario injection --mode auto` để chạy riêng màn chính sách. 
 | Màn §14.5 | Nội dung để D chiếu |
 |---|---|
 | 0 | Slide vấn đề về x402 và chi phí ký quỹ từng request. |
-| 1 | Dashboard đặt luật EOA 5 USDC/phiên, 10 USDC/ngày và `minScore = 50`. Buyer CLI đọc luật từ Escrow. |
+| 1 | Dashboard đặt luật EOA 5 USDC/phiên, 10 USDC/ngày và `minScore = 30`. Buyer CLI đọc luật từ Escrow. |
 | 2 | Mở liên kết ở terminal Buyer, đối chiếu cap 1 USDC rồi ký một lần trong MetaMask. Buyer in session ID. |
 | 3 | Terminal và dashboard hiện 15 Receipt PASS, giá Seller, giá Chainlink kiểm lại và 0,01 USDC mỗi request. |
 | 4 | Buyer bật công tắc lệch +20% từ request 16. Ba Receipt kế tiếp là `ORACLE_DEVIATION`, giá trị 0 USDC. Terminal chờ Verifier đóng và Keeper finalize. |
 | 5 | Terminal in hash giao dịch mở, đóng và finalize, tiền Seller nhận, Buyer hoàn và phí. Event `FeedbackGiven` xác nhận feedback ERC-8004 đã ghi. Dashboard của D hiển thị điểm cập nhật. |
-| 6 | Kịch bản auto mô phỏng cap 20 USDC và Seller điểm thấp. Kết quả tương ứng `OverPerSession` và `BadScore`. |
+| 6 | Kịch bản auto mô phỏng cap 20 USDC và Seller dưới 30 điểm. Kết quả tương ứng `OverPerSession` và `BadScore`. |
 | 7 | Terminal in gas đo từ receipt của các giao dịch phiên và giá trị tham chiếu `18 × 503.000 gas` theo SystemDesign. |
 
 ## Diễn tập H48–H50

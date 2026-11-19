@@ -65,4 +65,5 @@ jobs:
         run: forge build
       - run: pnpm --filter @agentpay/e2e exec playwright install --with-deps chromium
       - name: Build + test AgentPay packages
-        run: pnpm turbo run test --filter='./packages/agentpay-*' --filter='./demo/*'
+        # One package at a time: Verifier check tests enforce the real 500 ms per-check limit.
+        run: pnpm turbo run test --concurrency=1 --filter='./packages/agentpay-*' --filter='./demo/*'

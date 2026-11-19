@@ -19,6 +19,8 @@ export interface BuyerSession {
   payment: PaymentRequired;
   status: "open" | "opening" | "closing" | "stopped";
   authorizationExpiresAt?: string;
+  /** Facilitator confirmed this ID, even if the RPC has yet to see the session. */
+  settleConfirmed?: true;
   requests: BuyerRequestRecord[];
   challenge?: "RECHECK_MISMATCH";
 }

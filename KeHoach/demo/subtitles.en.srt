@@ -4,7 +4,7 @@ Agents can buy APIs automatically, yet bad data can still cost money. AgentPay e
 
 2
 00:00:20,000 --> 00:00:40,000
-Set rules for an EOA: five dollars per session, ten per day, and a minimum score of fifty.
+Set rules for an EOA: five dollars per session, ten per day, and a minimum score of thirty.
 
 3
 00:00:40,000 --> 00:01:00,000

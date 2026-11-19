@@ -39,7 +39,8 @@ export function startScorer(env: NodeJS.ProcessEnv) {
       [env.FUJI_RPC_URL_1, env.FUJI_RPC_URL_2]
         .filter((url): url is string => Boolean(url))
         .map((url) => http(url, { timeout: 8000, retryCount: 0 })),
-      { retryCount: 0 },
+      // A rate-limited public RPC (HTTP 429) drops behind the other one.
+      { retryCount: 0, rank: { interval: 60_000 } },
     ),
   });
   const config = {
@@ -54,6 +55,7 @@ export function startScorer(env: NodeJS.ProcessEnv) {
     db,
     publicClient: client,
     mainnetFetch: fetch,
+    alchemyBaseUrl: env.ALCHEMY_BASE_URL?.trim(),
     clock: () => Math.floor(Date.now() / 1000),
     signer: privateKeyToAccount(env.SCORER_PRIVATE_KEY as Hex),
     config,

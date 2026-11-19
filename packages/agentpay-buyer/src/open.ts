@@ -12,6 +12,10 @@ import { escrowViews } from "./precheck.js";
 import type { BuyerSession, BuyerStore } from "./store.js";
 
 const cancellationAbi = parseAbi(["function cancelAuthorization(address authorizer, bytes32 nonce, uint8 v, bytes32 r, bytes32 s)"]);
+const SESSION_READ_BUDGET_MS = 12_000;
+const SESSION_READ_RETRY_MS = 500;
+/** Scorer recomputes history before signing; 5 s was too tight once a seller had dozens of sessions on Fuji. */
+const ATTESTATION_TIMEOUT_MS = 10_000;
 
 export class BuyerSessionPolicyError extends Error {
   constructor(readonly code: "OverPerSession" | "BadScore") {
@@ -20,9 +24,34 @@ export class BuyerSessionPolicyError extends Error {
   }
 }
 
-export function readSession(deps: BuyerCommonOptions, escrow: Address, id: string) {
+export async function readSession(deps: BuyerCommonOptions, escrow: Address, id: string) {
   return deps.publicClient.readContract({
     address: escrow, abi: agentPaySessionEscrowAbi, functionName: "getSession", args: [BigInt(id)],
+  });
+}
+
+function waitForSettledSession(deps: BuyerCommonOptions, escrow: Address, id: string) {
+  return new Promise<Awaited<ReturnType<typeof readSession>> | undefined>(resolve => {
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let expired = false;
+    const deadline = setTimeout(() => {
+      expired = true;
+      clearTimeout(retry);
+      resolve(undefined);
+    }, SESSION_READ_BUDGET_MS);
+
+    async function poll() {
+      const session = await readSession(deps, escrow, id).catch(() => undefined);
+      if (expired) return;
+      if (session && session.state !== SessionState.NONE) {
+        clearTimeout(deadline);
+        resolve(session);
+        return;
+      }
+      retry = setTimeout(() => { void poll(); }, SESSION_READ_RETRY_MS);
+    }
+
+    void poll();
   });
 }
 
@@ -53,7 +82,7 @@ export async function open(deps: BuyerModeOptions, store: BuyerStore, payment: P
   const [asset, scorer, signed] = await Promise.all([
     deps.publicClient.readContract({ address: escrow, abi: escrowViews, functionName: "usdc" }),
     deps.publicClient.readContract({ address: escrow, abi: escrowViews, functionName: "scorerSigner" }),
-    json<AttestationResponse>(deps, endpoint(deps.scorerUrl, ROUTES.scorer.attestation(terms.sellerAgentId)) + "?wallet=" + terms.seller, 5000),
+    json<AttestationResponse>(deps, endpoint(deps.scorerUrl, ROUTES.scorer.attestation(terms.sellerAgentId)) + "?wallet=" + terms.seller, ATTESTATION_TIMEOUT_MS),
   ]);
   if (!isAddressEqual(asset, offer.asset)) throw new Error("Payment asset differs from escrow USDC");
   const attestation = fromWire<ScoreAttestation>("ScoreAttestation", signed.attestation.message);
@@ -129,7 +158,11 @@ export async function open(deps: BuyerModeOptions, store: BuyerStore, payment: P
     throw new Error(`Settle response failed for on-chain session ${id}`);
   }
 
-  const onchain = await readSession(deps, escrow, id);
+  // Keep the funding acknowledgment across retries and restarts.
+  session.settleConfirmed = true;
+  await store.save(session);
+  const onchain = await waitForSettledSession(deps, escrow, id);
+  if (!onchain) throw new Error(`Session settlement is awaiting RPC confirmation: ${id}`);
   if (onchain.state !== SessionState.OPEN || onchain.sessionFee !== expectedFee ||
       (deps.mode === "approve" && !isAddressEqual(onchain.voucherSigner, voucherSigner))) {
     await store.save({ ...session, status: "stopped" });

@@ -5,7 +5,7 @@ import {
 import { isAddress, isAddressEqual, type Address, type LocalAccount, type PublicClient, type WalletClient } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { requestApproval } from "./approve/server.js";
-import { endpoint, json } from "./http.js";
+import { endpoint, HttpTimeoutError, json } from "./http.js";
 import { open, readSession } from "./open.js";
 import { precheck } from "./precheck.js";
 import { BuyerReceiptError, relay } from "./request.js";
@@ -56,6 +56,11 @@ export interface AgentPayBuyer {
   fetchWithReceipt(input: RequestInfo | URL, init?: RequestInit, maxCap?: bigint): Promise<BuyerFetchResult>;
   openSession(input: string | URL, options: { cap: bigint; expirySec: number }): Promise<string>;
   close(sessionId: bigint | string): Promise<void>;
+}
+
+function confirmedCloseStatus(state: SessionState | undefined): "closing" | "stopped" | undefined {
+  if (state === SessionState.CLOSING || state === SessionState.CHALLENGED) return "closing";
+  if (state === SessionState.SETTLED || state === SessionState.REFUNDED) return "stopped";
 }
 
 /** Use one Buyer instance per account and store. */
@@ -114,9 +119,12 @@ export function createAgentPayBuyer(deps: BuyerModeOptions): AgentPayBuyer {
 
   async function close(session: BuyerSession, interactive = false): Promise<void> {
     const { session: terms, verificationSpec: spec } = session.payment.extensions.agentpay;
+    let onchain;
+    const awaitingConfirmedSession = session.status === "opening" && session.settleConfirmed === true;
     if (session.status === "opening") {
-      const pending = await readSession(deps, terms.contract, session.id);
-      if (pending.state === SessionState.NONE && BigInt(deps.clock()) < BigInt(session.authorizationExpiresAt ?? 0)) {
+      onchain = await readSession(deps, terms.contract, session.id);
+      if (onchain.state === SessionState.NONE &&
+          (awaitingConfirmedSession || BigInt(deps.clock()) < BigInt(session.authorizationExpiresAt ?? 0))) {
         throw new Error(`Previous session settlement is unresolved: ${session.id}`);
       }
     }
@@ -127,27 +135,45 @@ export function createAgentPayBuyer(deps: BuyerModeOptions): AgentPayBuyer {
     };
     const manualApprove = deps.mode === "approve" && interactive;
     if (!manualApprove) {
-      await stop();
+      if (!awaitingConfirmedSession) await stop();
       if (deps.mode === "approve") return;
     }
-    const onchain = await readSession(deps, terms.contract, session.id);
+    onchain ??= await readSession(deps, terms.contract, session.id);
     if (onchain.state === SessionState.OPEN && !isAddressEqual(onchain.buyer, buyer)) throw new Error("Session belongs to another buyer");
     let signed;
     if (deps.mode === "approve" && interactive && onchain.state === SessionState.OPEN) {
       const approval = await requestApproval({ kind: "close", chainId: deps.chainId, escrow: terms.contract, buyer, sessionId: session.id }, deps);
       signed = { message: { sessionId: BigInt(session.id), deadline: approval.deadline }, signature: approval.signature };
     }
-    if (manualApprove) await stop();
-    if (onchain.state !== SessionState.OPEN) return;
+    if ((manualApprove && !awaitingConfirmedSession) ||
+        (awaitingConfirmedSession && onchain.state !== SessionState.OPEN)) await stop();
+    if (onchain.state !== SessionState.OPEN) {
+      const status = confirmedCloseStatus(onchain.state);
+      if (status && session.status !== status) {
+        session.status = status;
+        await store.save(session);
+      }
+      return;
+    }
     if (deps.mode === "auto") {
       const message = { sessionId: BigInt(session.id), deadline: BigInt(deps.clock() + VERIFIER_LIMITS.CLOSE_REQUEST_SLA_SEC) };
       signed = await signCloseRequest(deps.account, deps.chainId, terms.contract, message);
     }
-    const result = await json<CloseSessionResponse>(deps, endpoint(spec.verifier.endpoint, ROUTES.verifier.close(session.id)), 5000, {
-      closeRequest: toWire(signed!),
-    });
-    if (result.sessionId !== session.id || !/^0x[0-9a-fA-F]{64}$/.test(result.txHash)) throw new Error("Invalid close response");
-    session.status = "closing";
+    let status: "closing" | "stopped" = "closing";
+    try {
+      const result = await json<CloseSessionResponse>(deps, endpoint(spec.verifier.endpoint, ROUTES.verifier.close(session.id)),
+        VERIFIER_LIMITS.CLOSE_REQUEST_SLA_SEC * 1000, { closeRequest: toWire(signed!) });
+      if (result?.sessionId !== session.id || typeof result.txHash !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(result.txHash)) {
+        throw new Error("Invalid close response");
+      }
+    } catch (error) {
+      if (!(error instanceof HttpTimeoutError)) throw error;
+      const reconciled = await readSession(deps, terms.contract, session.id).catch(() => undefined);
+      const confirmed = confirmedCloseStatus(reconciled?.state);
+      if (!confirmed) throw new Error(`Session close is unconfirmed: ${session.id}`, { cause: error });
+      status = confirmed;
+    }
+    session.status = status;
     await store.save(session);
   }
 
@@ -162,7 +188,10 @@ export function createAgentPayBuyer(deps: BuyerModeOptions): AgentPayBuyer {
           old.sellerAgentId !== terms.sellerAgentId) continue;
       if (saved.status === "opening") {
         const state = await readSession(deps, old.contract, saved.id);
-        if (state.state === SessionState.NONE && BigInt(deps.clock()) >= BigInt(saved.authorizationExpiresAt ?? 0)) {
+        const resolved = saved.settleConfirmed
+          ? state.state === SessionState.SETTLED || state.state === SessionState.REFUNDED
+          : state.state === SessionState.NONE && BigInt(deps.clock()) >= BigInt(saved.authorizationExpiresAt ?? 0);
+        if (resolved) {
           await store.save({ ...saved, status: "stopped" });
           continue;
         }

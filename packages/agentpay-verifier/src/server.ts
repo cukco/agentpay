@@ -24,7 +24,8 @@ export function startVerifier(env: NodeJS.ProcessEnv) {
   );
   const fuji = createPublicClient({
     chain: avalancheFuji,
-    transport: fallback(config.fuji.map((url) => http(url))),
+    // A rate-limited public RPC (HTTP 429) drops behind the other one.
+    transport: fallback(config.fuji.map((url) => http(url)), { rank: { interval: 60_000 } }),
   });
   const mainnet = config.mainnet.map((url) =>
     createPublicClient({ chain: avalanche, transport: http(url) }),
