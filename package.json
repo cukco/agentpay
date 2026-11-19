@@ -7,7 +7,10 @@
     "build": "turbo build",
     "test": "turbo test",
     "lint": "turbo lint",
-    "clean": "turbo clean"
+    "clean": "turbo clean",
+    "agentpay:build": "pnpm --filter \"@agentpay-demo/buyer-agent...\" build",
+    "agentpay:wallet": "pnpm --silent --filter @agentpay-demo/buyer-agent wallet",
+    "agentpay:check": "pnpm --silent --filter @agentpay-demo/buyer-agent check:agent"
   },
   "devDependencies": {
     "@x402/core": "^2.5.0",
