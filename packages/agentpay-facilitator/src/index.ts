@@ -29,7 +29,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const env = parsed.data;
   const chain = avalancheFuji;
   const account = privateKeyToAccount(env.FACILITATOR_PRIVATE_KEY as `0x${string}`);
-  const transport = fallback([http(env.FUJI_RPC_URL_1), http(env.FUJI_RPC_URL_2)]);
+  // A rate-limited public RPC (HTTP 429) drops behind the other one.
+  const transport = fallback([http(env.FUJI_RPC_URL_1), http(env.FUJI_RPC_URL_2)], { rank: { interval: 60_000 } });
   const publicClient = createPublicClient({ chain, transport });
   const walletClient = createWalletClient({ account, chain, transport });
   const clock = () => Math.floor(Date.now() / 1000);

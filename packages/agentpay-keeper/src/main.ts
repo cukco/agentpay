@@ -17,7 +17,8 @@ function env(name: string, fallbackValue?: string): string {
 }
 
 const rpcs = [env("FUJI_RPC_URL_1"), process.env.FUJI_RPC_URL_2].filter(Boolean) as string[];
-const transport = fallback(rpcs.map((u) => http(u)));
+// A rate-limited public RPC (HTTP 429) drops behind the other one.
+const transport = fallback(rpcs.map((u) => http(u)), { rank: { interval: 60_000 } });
 const account = privateKeyToAccount(env("KEEPER_PRIVATE_KEY") as Hex);
 const publicClient = createPublicClient({ chain: avalancheFuji, transport });
 const walletClient = createWalletClient({ chain: avalancheFuji, transport, account });
