@@ -1,5 +1,7 @@
 # Kế hoạch của D — Product + QA Lead
 
+> Tiến độ hợp nhất mới nhất: [D_TienDo.md](D_TienDo.md). Các nhánh chức năng có checklist riêng; xem báo cáo để phân biệt code local và tích hợp hoàn chỉnh.
+
 > Phụ trách: Scorer (`packages/agentpay-scorer`), Dashboard (`packages/agentpay-dashboard`), E2E (`packages/agentpay-e2e`), checklist §11.0, bug bash, slide, đạo diễn video, nộp bài.
 > Đọc trước: SystemDesign §5.4, §5.8, §6.11, §11.0, §14.5; `AgentPay_ThietKe.md` A2 (công thức điểm); `packages/agentpay-core/src/api.ts` (API Scorer).
 > Quy ước: Scorer theo `createApp(deps)` + `clock`; E2E chạy mọi service trong cùng một tiến trình.
