@@ -47,3 +47,8 @@ Three consecutive FAILs, exhausted cap, a signed close request or the expiry swe
 close the session. Equivocation evidence is submitted before ordinary settlement.
 Logs contain identifiers, outcomes and timing only, never raw bodies, keys or
 request headers. Oracle outages fail closed as INCONCLUSIVE.
+
+The build bundles the worker's JavaScript imports into `worker.cjs` while keeping
+RE2's WASM package external. This reduces cold worker startup without reusing
+workers or weakening request isolation/deadlines. Run the full build, not `tsc`
+alone, before starting the service. Container CI executes a real AJV/RE2 check.

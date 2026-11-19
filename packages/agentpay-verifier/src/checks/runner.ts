@@ -64,6 +64,7 @@ export function createCheckRunner(options: RunnerOptions = {}) {
       if (!existsSync(path))
         path = new URL("../../dist/checks/worker.cjs", import.meta.url);
       worker = new Worker(path, {
+        execArgv: [], // Bundled JS must not inherit CLI loaders or --input-type.
         resourceLimits: { maxOldGenerationSizeMb: 64, stackSizeMb: 4 },
       });
       const next = () =>

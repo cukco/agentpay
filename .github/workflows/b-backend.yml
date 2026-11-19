@@ -39,6 +39,7 @@ jobs:
       - run: pnpm --filter @agentpay/e2e exec playwright install --with-deps chromium
       - run: forge build --root contracts
       - run: pnpm --filter @agentpay/e2e... build
+      - run: pnpm --filter @agentpay/scorer test
       - run: pnpm --filter @agentpay/e2e test:anvil
   container:
     runs-on: ubuntu-latest
@@ -48,3 +49,12 @@ jobs:
       - name: Verify all four service modules can load
         run: |
           docker run --rm --entrypoint node agentpay-backend:review --input-type=module -e "await Promise.all(['verifier','scorer','facilitator','keeper'].map(s=>import('/services/'+s+'/dist/index.js')));console.log('service modules load')"
+      - name: Execute isolated checks in the production image
+        run: |
+          docker run --rm -i --entrypoint node agentpay-backend:review --input-type=module <<'JS'
+          import {createCheckRunner} from '/services/verifier/dist/checks/index.js';
+          const spec={specVersion:'agentpay-verify/0.2',serviceType:'json-data',passRule:'all',verifier:{address:'0x0000000000000000000000000000000000000001',endpoint:'https://example.com'},delivery:{contentType:'application/json',maxBytes:1024},checks:[{id:'schema',type:'json-schema',schema:{type:'object',required:['name'],properties:{name:{type:'string',pattern:'^[a-z]+$'}}}}]};
+          const result=await createCheckRunner()({spec,body:Buffer.from('{"name":"agent"}'),contentType:'application/json',receivedAt:1800000000n});
+          if(result.outcome!==1)throw new Error('Production check worker failed');
+          console.log('Production worker, AJV and RE2 passed');
+          JS

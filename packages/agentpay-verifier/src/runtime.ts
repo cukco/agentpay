@@ -203,15 +203,18 @@ export function createRuntime(o: RuntimeOptions) {
     id: bigint,
     s: ChainSession,
     url: string,
+    observe: (ms: number) => void,
   ): Promise<VerificationSpec> {
     const saved = db.spec(id) as VerificationSpec | undefined;
     if (saved) return saved;
     try {
+      const discoveryStarted = performance.now();
       const response = await o.fetch(url, {
         method: "GET",
         signal: AbortSignal.timeout(5000),
       });
       const bytes = await readBounded(response, 32768);
+      observe(performance.now() - discoveryStarted);
       if (response.status !== 402) throw new Error("No payment terms");
       const payment = parsePaymentRequired(
         JSON.parse(Buffer.from(bytes).toString("utf8")),
@@ -256,7 +259,8 @@ export function createRuntime(o: RuntimeOptions) {
     let controller: AbortController | undefined;
     return serial(id, async () => {
       const start = performance.now();
-      let sellerMs = 0;
+      let sellerMs = 0,
+        discoveryMs = 0;
       const s = await session(id);
       if (s.state !== SessionState.OPEN || db.runtime(id)?.closing)
         throw new HttpError(
@@ -311,7 +315,10 @@ export function createRuntime(o: RuntimeOptions) {
       } catch {
         throw new HttpError("BAD_REQUEST", "Seller URL is not allowed");
       }
-      const spec = await discover(id, s, input.request.url);
+      const spec = await discover(id, s, input.request.url, (ms) => {
+        discoveryMs = ms;
+        sellerMs += ms;
+      });
       // All buyer-controlled header syntax is checked before consuming the sequence.
       let headers: Headers;
       try {
@@ -436,7 +443,7 @@ export function createRuntime(o: RuntimeOptions) {
           await response?.body?.cancel().catch(() => {});
         }
       }
-      sellerMs = performance.now() - sellerStart;
+      sellerMs += performance.now() - sellerStart;
       if (controller.signal.aborted)
         checked = {
           outcome: Outcome.INCONCLUSIVE,
@@ -502,6 +509,7 @@ export function createRuntime(o: RuntimeOptions) {
         outcome: checked.outcome,
         reasonCode: checked.reasonCode,
         sellerMs,
+        discoveryMs,
         verifierMs: performance.now() - start - sellerMs,
         totalMs: performance.now() - start,
       });

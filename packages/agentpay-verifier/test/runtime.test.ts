@@ -156,6 +156,14 @@ function fixture(path = ":memory:") {
     }>(new Headers(init.headers).get(HEADERS.PAYMENT_SIGNATURE)!);
     const voucher = fromWire<Voucher>("Voucher", wire.message);
     if (mode === "late") throw new Error("timeout");
+    if (mode === "slow")
+      return new Promise<Response>((_resolve, reject) =>
+        init.signal!.addEventListener(
+          "abort",
+          () => reject(new Error("deadline")),
+          { once: true },
+        ),
+      );
     const bytes = Buffer.from(JSON.stringify({ ok: mode !== "fail" }));
     const signed = await signDelivery(seller, 43113, escrow, {
       sessionId: 1n,
@@ -163,7 +171,7 @@ function fixture(path = ":memory:") {
       requestHash: voucher.requestHash,
       specHash: session.specHash,
       bodyHash:
-        mode === "equivocation" && forwarded === 1
+        (mode === "equivocation" && forwarded === 1) || mode === "wrong-hash"
           ? bodyHash(Buffer.from("first"))
           : bodyHash(bytes),
     });
@@ -356,6 +364,8 @@ describe("relay and durable session accounting", () => {
   });
   it.each([
     ["bad-signature", 3],
+    ["wrong-hash", 3],
+    ["slow", 3],
     ["late", 3],
     ["large", 4],
   ])("signs zero-body failure for %s", async (mode, reason) => {
@@ -369,7 +379,7 @@ describe("relay and durable session accounting", () => {
       amount: "0",
     });
     expect(out.bodyBase64).toBeUndefined();
-    expect(f.forwarded()).toBe(mode === "large" ? 1 : 2);
+    expect(f.forwarded()).toBe(mode === "large" || mode === "slow" ? 1 : 2);
   });
   it("uses real worker checks for signed seller data", async () => {
     const f = fixture();

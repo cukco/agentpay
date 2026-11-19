@@ -56,3 +56,34 @@ vì sẽ đổi specHash; thay endpoint chỉ áp dụng khi mở phiên mới.
 
 Public hosting được tạm bỏ qua theo xác nhận của người dùng; cấu hình sẵn không
 đồng nghĩa đã deploy hoặc đã được máy ngoài truy cập thành công.
+
+## Kiểm thử và bằng chứng
+
+```sh
+pnpm --filter @agentpay/e2e exec playwright install chromium
+pnpm --filter @agentpay/e2e... build
+forge build --root contracts
+pnpm --filter @agentpay/e2e test:anvil
+```
+
+Bộ test có 10 kịch bản D và 2 ca B6 bổ sung (đóng rỗng đồng thời, đóng trước hạn).
+Muốn chạy smoke test có giao dịch **Fuji testnet**, dùng các ví demo đã cấp token,
+khởi động stack local và bật `VERIFIER_ALLOW_PRIVATE_SELLERS=true`, rồi:
+
+```sh
+FUJI_WRITE_TEST=1 FUJI_REPORT=/absolute/path/fuji-smoke.json \
+  pnpm --filter @agentpay/e2e exec tsx scripts/fuji-backend-smoke.ts /absolute/path/.env
+```
+
+Smoke này dùng Seller SDK dạng file để kiểm chữ ký/hash, Buyer ở auto mode,
+Scorer/Facilitator/Verifier/Keeper thật, USDC và registry Fuji thật. Cap 1 USDC test;
+15 PASS + 3 FAIL. Phí lấy từ snapshot phiên trên chain; deployment Fuji hiện có
+phí phiên 0,05 USDC test, khác mặc định Anvil 0,04. Không đổi policy hay metadata
+của ví/agent. Trước lần mở phiên đầu, đợi Scorer hoàn tất quét lịch sử (gọi endpoint
+score); RPC dự phòng xử lý giới hạn range của RPC chính. Những lần sau chỉ quét
+lại tail 64 block và phần mới, vẫn đối chiếu count với registry trước khi ký.
+
+`verifierMs = totalMs − sellerMs`; `sellerMs` bao gồm cả việc lấy 402 Spec lần đầu
+(`discoveryMs`) và delivery có thanh toán. Mẫu benchmark có cả request đầu tiên;
+không loại request chậm khỏi p95. Kết quả local/Fuji là phép đo trên một máy và RPC
+cụ thể, không phải cam kết SLA cho hạ tầng public chưa triển khai.
