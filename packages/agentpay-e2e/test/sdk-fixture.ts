@@ -1,4 +1,4 @@
-/** Controlled Verifier adversary for E3/E5. This is not B's production relay. */
+/** Production Verifier for E3; controlled malicious Verifier only for E5. */
 import { Hono } from "hono";
 import { serve } from "@hono/node-server";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -58,7 +58,9 @@ export async function sdkFixture(s: Stack, malicious = false) {
   try {
     const relay = new Hono(),
       sellerApp = new Hono();
-    const verifier = await listen(relay);
+    const verifier = malicious
+      ? await listen(relay)
+      : { url: s.urls.verifier, stop: s.stopVerifier };
     const goodBody = Buffer.from("agreed result"),
       actualBody = malicious ? Buffer.from("wrong result") : goodBody;
     const spec: VerificationSpec = {

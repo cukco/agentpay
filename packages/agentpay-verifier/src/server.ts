@@ -90,7 +90,7 @@ export function startVerifier(env: NodeJS.ProcessEnv) {
     }
   }
 
-  const server = serve({ fetch: app.fetch, port: config.port });
+  const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host });
   void sync();
   purge();
   const syncTimer = setInterval(() => void sync(), 30_000);

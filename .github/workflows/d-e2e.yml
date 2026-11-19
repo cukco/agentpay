@@ -11,7 +11,7 @@ on:
         default: false
 jobs:
   anvil:
-    name: Local Anvil (9 scenarios, E1 pending)
+    name: Local Anvil (10 scenarios)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,6 +27,7 @@ jobs:
           version: v1.9.0
       - run: git clone --depth 1 --branch v1.17.0 https://github.com/foundry-rs/forge-std contracts/lib/forge-std
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @agentpay/e2e exec playwright install --with-deps chromium
       - run: forge build --root contracts
       - run: pnpm --filter @agentpay/e2e... build
       - run: pnpm --filter @agentpay/e2e test:anvil --reporter=default --reporter=json --outputFile=anvil-results.json
@@ -35,8 +36,8 @@ jobs:
         with:
           name: anvil-results
           path: packages/agentpay-e2e/anvil-results.json
-      - name: Record incomplete M4 gate
-        run: echo '9 scenarios pass locally; E3/E5 use a controlled Verifier adversary with real SDKs. E1 and production relay integration remain pending. This is not M4 completion.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Record scenario coverage
+        run: echo '10 scenarios run. E1 includes browser approval and production Verifier; E3 uses persisted production checkpoints. E5 intentionally uses a malicious Verifier. Fuji and public hosting are separate validation gates.' >> "$GITHUB_STEP_SUMMARY"
   fork:
     name: Fuji fork (real USDC and ERC-8004)
     if: github.event_name == 'workflow_dispatch' && inputs.fork
@@ -55,6 +56,7 @@ jobs:
           version: v1.9.0
       - run: git clone --depth 1 --branch v1.17.0 https://github.com/foundry-rs/forge-std contracts/lib/forge-std
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @agentpay/e2e exec playwright install --with-deps chromium
       - run: forge build --root contracts
       - run: pnpm --filter @agentpay/e2e... build
       - run: pnpm --filter @agentpay/e2e test:fork

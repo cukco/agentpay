@@ -63,5 +63,6 @@ jobs:
       - name: forge build (artifacts for TS tests)
         working-directory: contracts
         run: forge build
+      - run: pnpm --filter @agentpay/e2e exec playwright install --with-deps chromium
       - name: Build + test AgentPay packages
         run: pnpm turbo run test --filter='./packages/agentpay-*' --filter='./demo/*'

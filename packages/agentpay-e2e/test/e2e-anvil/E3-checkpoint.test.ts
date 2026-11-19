@@ -7,8 +7,10 @@ it("E3: Seller SDK recovers persisted checkpoint after Verifier outage and pays 
     before = await s.balances(),
     sdk = await sdkFixture(s);
   try {
-    for (let i = 0; i < 20; i++)
+    for (let i = 0; i < 20; i++) {
       expect((await sdk.buyer.fetch(sdk.url)).status).toBe(200);
+      await s.advance(1);
+    }
     const [session] = await sdk.buyerStore.list(),
       id = BigInt(session.id);
     await sdk.sellerSync();

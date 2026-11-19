@@ -20,6 +20,7 @@ const configSchema = z.object({
   VERIFIER_BODY_KEY: z.string().regex(/^(?:0x)?[0-9a-fA-F]{64}$/),
   VERIFIER_ALLOW_PRIVATE_SELLERS: z.enum(["true", "false"]).default("false"),
   VERIFIER_DB: z.string().min(1).default("./verifier.db"),
+  HOST: z.string().min(1).default("127.0.0.1"),
   PORT: z.coerce.number().int().min(1).max(65535).default(8787),
 });
 
@@ -48,6 +49,7 @@ export function loadConfig(env: NodeJS.ProcessEnv) {
     bodyKey: Buffer.from(data.VERIFIER_BODY_KEY.replace(/^0x/, ""), "hex"),
     databasePath: data.VERIFIER_DB,
     port: data.PORT,
+    host: data.HOST,
   };
 }
 

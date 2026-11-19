@@ -34,5 +34,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const walletClient = createWalletClient({ account, chain, transport });
   const clock = () => Math.floor(Date.now() / 1000);
   const app = createApp({ publicClient, walletClient, escrow: env.AGENTPAY_ESCROW as `0x${string}`, usdc: USDC.fuji, clock });
-  serve({ fetch: app.fetch, port: env.PORT });
+  serve({ fetch: app.fetch, port: env.PORT, hostname: process.env.HOST ?? "127.0.0.1" });
 }
