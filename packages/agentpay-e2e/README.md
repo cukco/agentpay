@@ -73,7 +73,28 @@ FUJI_RPC_URL_1=... VERIFIER_URL=... FACILITATOR_URL=... SCORER_URL=... \
   pnpm --filter @agentpay/e2e preflight:fuji
 ```
 
-This only checks chain/contracts/service health. The shared repo already contains Fuji
-RPC and public wallet configuration. The current remaining dependency is running,
-compatible services (especially B3–B6), not missing wallet identities. Actual Fuji
-E1/E2/E4/E9 and three consecutive full runs are still outstanding.
+This only checks chain/contracts/service health.
+
+### E1, E2, E4, E9 on real Fuji (D7)
+
+`test/e2e-fuji/` runs against the public services on Fly.io (Seller agent 306, low-score
+Seller agent 337, Verifier + Keeper, Facilitator, Scorer). It is skipped by `pnpm test`
+and CI; run it on purpose because it spends test USDC (about 0,20 USDC per run) and AVAX gas:
+
+```sh
+set -a; . ./.env; set +a      # SELLER_URL, LOW_SCORE_SELLER_URL, VERIFIER_URL, FACILITATOR_URL, SCORER_URL,
+                              # DEMO_FAULT_TOKEN, BUYER_AUTO_PRIVATE_KEY, FUJI/AVAX RPC URLs
+pnpm --filter @agentpay/e2e... build
+pnpm --filter @agentpay/e2e test:fuji
+```
+
+| Case | What is checked on chain |
+|---|---|
+| E1 | AVAX price seller: 15 PASS, fault switch +20% → 3 FAIL `ORACLE_DEVIATION`, Verifier closes, Keeper finalizes; `Settled` split and ERC-8004 feedback |
+| E2 | 20 USDC session → `OverPerSession`; seller with score 0 → `BadScore` (Facilitator `/verify` only, no USDC moves) |
+| E9 | Open 0,50 USDC then close before any request → `closeEmpty`, 100% refund, no fee or feedback |
+| E4 | Open 0,50 USDC (expiry 5 min) and walk away → refunded with nobody acting (Verifier expiry sweep; Keeper refund if the Verifier is down) |
+
+Preconditions: `buyer-auto` registered with `maxPerSession` below 20 USDC and `minScore` 30
+(done on 2026-11-19, admin `buyer-main`), at least 3 test USDC. Approve mode needs a person
+signing in MetaMask, so it stays covered by E1 on Anvil. Each case prints Snowtrace links.

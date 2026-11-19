@@ -221,6 +221,12 @@ importers:
 
   packages/agentpay-e2e:
     dependencies:
+      '@agentpay-demo/buyer-agent':
+        specifier: workspace:*
+        version: link:../../demo/buyer-agent
+      '@agentpay-demo/seller-avax-price':
+        specifier: workspace:*
+        version: link:../../demo/seller-avax-price
       '@agentpay/buyer':
         specifier: workspace:*
         version: link:../agentpay-buyer
