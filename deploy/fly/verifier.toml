@@ -7,6 +7,8 @@ primary_region = 'sin'
   PORT = '8787'
   VERIFIER_DB = '/data/verifier-b.db'
   VERIFIER_ALLOW_PRIVATE_SELLERS = 'false'
+  # Chainlink eth_call from sin to the mainnet RPCs takes ~180-200 ms; 180 ms (default) times out.
+  VERIFIER_ORACLE_RPC_TIMEOUT_MS = '400'
   KEEPER_STATE = '/tmp/keeper-state.json'
 
 [processes]
