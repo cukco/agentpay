@@ -16,6 +16,9 @@ export interface ChainConfig {
   chainId: number;
 }
 
+/** Parallel getSession reads per round trip; keeps public RPC rate limits in mind. */
+const SESSION_READ_BATCH = 8;
+
 export function createChain(client: PublicClient, config: ChainConfig) {
   const opened = agentPaySessionEscrowAbi.find(
     (e) => e.type === "event" && e.name === "SessionOpened",
@@ -31,9 +34,40 @@ export function createChain(client: PublicClient, config: ChainConfig) {
   let indexed: bigint | undefined,
     entries: Entry[] = [];
   let pending: Promise<unknown> = Promise.resolve();
+  // SETTLED/REFUNDED sessions never change, so read them once. Without this every score
+  // re-read every past session one by one, and attestations got slower with each session.
+  type Session = Awaited<ReturnType<typeof readSession>>;
+  const finals = new Map<bigint, Session>();
+  function readSession(id: bigint, blockNumber: bigint) {
+    return client.readContract({
+      address: config.escrow,
+      abi: agentPaySessionEscrowAbi,
+      functionName: "getSession",
+      args: [id],
+      blockNumber,
+    });
+  }
+  async function readSessions(ids: bigint[], head: bigint) {
+    const out = new Map<bigint, Session>();
+    const todo = ids.filter((id) => {
+      const cached = finals.get(id);
+      if (cached) out.set(id, cached);
+      return !cached;
+    });
+    for (let i = 0; i < todo.length; i += SESSION_READ_BATCH) {
+      const batch = todo.slice(i, i + SESSION_READ_BATCH);
+      const read = await Promise.all(batch.map((id) => readSession(id, head)));
+      read.forEach((s, j) => {
+        out.set(batch[j]!, s);
+        if (s.state === 4 || s.state === 5) finals.set(batch[j]!, s);
+      });
+    }
+    return out;
+  }
   function snapshot() {
     const work = pending.then(async () => {
       const head = await client.getBlockNumber({ cacheTime: 0 });
+      if (indexed !== undefined && head < indexed) finals.clear();
       // Rescan the recent tail; a chain rewind invalidates the complete cached prefix.
       const from =
         indexed === undefined || head < indexed
@@ -116,14 +150,9 @@ export function createChain(client: PublicClient, config: ChainConfig) {
       if (summary[0] !== feedbackCount)
         throw new Error("Incomplete escrow history: reputation count mismatch");
       const result: SettledSession[] = [];
+      const read = await readSessions([...sessions], head);
       for (const id of sessions) {
-        const s = await client.readContract({
-          address: config.escrow,
-          abi: agentPaySessionEscrowAbi,
-          functionName: "getSession",
-          args: [id],
-          blockNumber: head,
-        });
+        const s = read.get(id)!;
         if ((s.state !== 4 && s.state !== 5) || !values.has(id)) continue;
         result.push({
           id: id.toString(),
