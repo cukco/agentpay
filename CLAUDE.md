@@ -1,63 +1,103 @@
-# PayCrow (MCP) — ghi chú dự án
+# AgentPay — ghi chú dự án cho Claude
 
-PayCrow là MCP server thanh toán USDC qua ký quỹ (escrow) giữa các AI agent, có chấm điểm tin cậy (trust score).
-Hiện cấu hình chạy trên **Base Sepolia (testnet)** — USDC là tiền thử.
+AgentPay = lớp **ký quỹ theo phiên + hạn mức chi tiêu + uy tín ERC-8004** cho AI agent trả tiền qua x402, chạy trên **Avalanche Fuji** (testnet). Bài dự thi BK Fintech Hackday S15, hạn MVP **2026-11-30**. Repo là bản fork của PayCrow (MIT, phải ghi nguồn).
 
-## Công cụ
+## Làm việc với người dùng
+- Trả lời **tiếng Việt**, giải thích đơn giản (người dùng mới học blockchain).
+- **Chỉ commit / push khi người dùng yêu cầu.** Không bao giờ push lên `upstream` (repo PayCrow gốc). Remote của nhóm: `origin` = `github.com/cukco/agentpay` (private).
+- Nhánh làm việc chung: **`build`** (PR vào đây, CI xanh mới merge). Nhánh cá nhân tách từ `build`: `a/…`, `b/…`, `c/…`, `d/…`.
+- Không commit `.idea/`, `node_modules`, `dist`, `*.db`, `deployments/local.json`, `contracts/out|cache|broadcast`.
+- `.env` (khóa 10 ví test + RPC) **đang được commit** vào repo private theo quyết định của người dùng. **Trước khi mở repo public để nộp bài: tạo ví mới, deploy lại, xóa `.env` khỏi lịch sử git** (A phụ trách, mốc H66).
 
-### Tin cậy
-- `trust_gate(address, intended_amount_usdc?)` — quyết định go/no-go + tham số escrow đề xuất. Gọi TRƯỚC `escrow_create`/`safe_pay`.
-- `trust_score_query(address)` — điểm 0–100, gộp 4 nguồn: PayCrow escrow history, **ERC-8004** (định danh agent), Moltbook karma, hoạt động Base chain.
-- `trust_onchain_quick(address)` — chỉ đọc contract Reputation của PayCrow (không có ERC-8004).
+## Tài liệu (nguồn chuẩn)
+| File | Nội dung |
+|---|---|
+| `AgentPay_SystemDesign.md` | Thiết kế đầy đủ; **§12 = các quyết định D1–D38** (nguồn chuẩn), §9.3 gas đã đo, §11.0 checklist lỗ hổng + test |
+| `AgentPay_VerificationSpec.md` | Định dạng 402 `agentpay-session`, Spec kiểm định, mã lỗi Receipt |
+| `INTERFACE_FREEZE.md` | Giao diện đã chốt (F1–F14, D38). Đổi interface → PR, A + C review, chạy lại `gen:abi` + `gen:vectors` |
+| `AgentPay_KeHoach_3Ngay.md` + `KeHoach/{A,B,C,D}_*.md` | Kế hoạch 72 giờ, checklist từng người (A đã tích A1–A8) |
+| `KeHoach/B_Backend_Changes.md` | Ghi chú thay đổi backend của B + review của A |
+| `AgentPay_TomTat.docx`, `AgentPay_ThietKe.md` | Tóm tắt ý tưởng, thiết kế cũ |
 
-### Ký quỹ
-- `escrow_create(seller, amount_usdc, service_url, timelock_minutes=30)` — khóa 0.1–100 USDC; timelock 5–43200 phút.
-- `escrow_release(escrow_id)` — xác nhận giao hàng → tiền về seller.
-- `escrow_dispute(escrow_id, reason)` — khóa tiền, arbiter xem xét và phán quyết.
-- `escrow_status(escrow_id)` — funded / released / disputed / expired.
-- `rate_service(escrow_id, stars 1–5)` — đánh giá sau khi release; lưu on-chain, dùng cho trust score.
+Quyết định quan trọng: không có Policy Wallet (D1), chỉ EOA + luật người mua trong Escrow; 2 chế độ người mua "Tự động" / "Duyệt" (D37); nhóm làm Arbiter và được phép dùng code PayCrow (D36); **giữ feedback ERC-8004 cho mọi phiên** (đã cân nhắc bỏ cho phiên < $0,10, người dùng chọn giữ).
 
-### Gọi API trả phí (x402)
-- `safe_pay(url, seller_address, amount_usdc, method?, headers?, body?)` — tự động: check trust → đặt bảo vệ → escrow → gọi API → verify → auto release/dispute.
-- `x402_protected_call(..., verification_strategy: schema|hash-lock, verification_data, timelock_minutes)` — tự cấu hình verify & timelock, bỏ giới hạn theo trust.
+## Nhóm
+A = Contract + Tech Lead (người dùng giữ vai này) · B = Backend (Verifier, Facilitator, hạ tầng; tác giả commit `LamQuangHung`) · C = SDK (core, Seller/Buyer SDK, MCP, chế độ Duyệt, demo) · D = Product/QA (Scorer, Dashboard, E2E, slide, video).
 
-## Vòng đời escrow
+## Cấu trúc repo
 ```
-escrow_create → FUNDED ─┬─ escrow_release → RELEASED (tiền → seller) → rate_service
-                        ├─ escrow_dispute → DISPUTED (arbiter phán quyết)
-                        └─ hết timelock   → EXPIRED  (tự hoàn tiền → buyer)
+contracts/src/AgentPaySessionEscrow.sol      Escrow (implement IAgentPaySessionEscrow)
+contracts/src/libraries/BuyerRules.sol       luật người mua — linked library (delegatecall), tách ra vì EIP-170
+contracts/src/libraries/AgentPay{Hashes,Constants}.sol, interfaces/
+contracts/test/AgentPay*.t.sol, invariant/, mocks/, utils/AgentPayTestBase.sol
+contracts/script/DeployAgentPay.s.sol        deploy + addVerifier, ghi deployments/<name>.json
+packages/agentpay-core      types, EIP-712 TYPES, hash (openNonce, sessionId, JCS specHash, Merkle), wire, api.ts, abi.ts (sinh tự động), addresses.ts, vectors
+packages/agentpay-keeper    Keeper bot (xong) + test/helpers/chain.ts (anvil + deploy, dùng chung cho test tích hợp)
+packages/agentpay-verifier  B: relay, 6 loại kiểm định (worker, 500 ms/phép), Receipt, checkpoint, closer, SQLite + AES-GCM
+packages/agentpay-facilitator B: /supported /verify /settle (đã test với Escrow thật trên anvil)
+packages/agentpay-seller, -buyer (Tự động + Duyệt/MetaMask, watcher), -mcp   C
+packages/agentpay-scorer     điểm tham khảo (Routescan Avalanche + Alchemy Base, probe, OFAC) + điểm thật, k = 5
+packages/agentpay-dashboard  D: luật người mua, màn Live · packages/agentpay-e2e  D: 10 ca Anvil + E1/E2/E4/E9 trên Fuji
+demo/seller-avax-price, demo/buyer-agent   C: demo AVAX (--scenario paid|injection|all)
+deploy/fly/                 Dockerfile + toml + deploy.sh / deploy-seller.sh (A)
+scripts/anvil-up.sh         anvil fork Fuji + deploy → deployments/local.json
 ```
+Các file `PayCrow*.sol` và `packages/{core,escrow-client,mcp-server,trust,verification,x402-bridge,agentkit-plugin}` là code PayCrow gốc, giữ nguyên.
 
-## Mức bảo vệ của safe_pay
-| Trust | Timelock | Giới hạn |
-|---|---|---|
-| Cao | 15 phút | bình thường |
-| Trung bình | 60 phút | ≤ $25 |
-| Thấp | 4 giờ | ≤ $5 |
-| Không rõ / caution | — | **CHẶN** |
+## Lệnh hay dùng
+```bash
+pnpm install
+pnpm turbo run test --filter='./packages/agentpay-*' --filter='./demo/*'     # TS (Keeper/Facilitator cần forge build + anvil)
+cd contracts && forge build && forge test                                       # 410 test; fork test tự skip nếu thiếu env
+set -a; . ../.env; set +a; forge test --match-contract AgentPayForkTest         # fork Fuji, USDC + ERC-8004 thật
+FOUNDRY_PROFILE=ci forge test                                                   # fuzz 10.000 lần
+forge coverage --ir-minimum --report summary                                    # cần --ir-minimum (stack too deep)
+forge build --sizes                                                             # Escrow phải < 24.576 B
+pnpm --filter @agentpay/core gen:abi && pnpm --filter @agentpay/core gen:vectors  # sau khi đổi interface
+forge script script/DeployAgentPay.s.sol --rpc-url "$FUJI_RPC_URL_1" --broadcast --slow   # deploy Fuji
+set -a; . ./.env; set +a; pnpm --filter @agentpay/keeper exec tsx scripts/fuji-smoke.ts    # mở → đóng → keeper finalize trên Fuji
+set -a; . ./.env; set +a; pnpm --filter @agentpay/e2e test:fuji                            # E2E Fuji thật với service trên Fly (~5 phút, tốn ~0,2 USDC test)
+flyctl logs -a agentpay-verifier --no-tail | node scripts/latency-report.mjs                 # p50/p95 Verifier
+MSYS_NO_PATHCONV=1 bash deploy/fly/deploy.sh .env && bash deploy/fly/deploy-seller.sh .env  # deploy Fly từ build
+```
+Foundry ở `~/.foundry/bin` (thêm vào PATH trong bash: `export PATH="$HOME/.foundry/bin:$PATH"`). Node 24 trên máy; CI dùng Node 22 (Verifier cần `node:sqlite`, Node ≥ 22.13).
 
-## ERC-8004 trên Base Sepolia
-- Identity Registry (chính thức, theo docs.base.org): `0x8004A818BFB912233c491871b3d84c89A494BD9e`
-- Reputation Registry: `0x8004B663056A597Dffe9eCcC1965A193B7388713`
-- Registry là ERC-721: `ownerOf(agentId)` = selector `0x6352211e`, `balanceOf(addr)` = `0x70a08231`.
-- RPC công khai: `https://sepolia.base.org`
+## Fuji (chain 43113)
+| | Địa chỉ |
+|---|---|
+| AgentPaySessionEscrow (đã verify trên Snowtrace) | `0xEbBE6E2cCE97a6C2Cb93563936b5846481C942ac` (deploy block 61271878) |
+| BuyerRules (library, đã verify) | `0x080E1b378d4e2DdCa9F3ED6aC94657b1A2dEaBE1` |
+| USDC Circle (domain EIP-712 `"USD Coin"` / `"2"`, 6 decimals) | `0x5425890298aed601595a70AB815c96711a31Bc65` |
+| ERC-8004 Identity / Reputation | `0x8004A818BFB912233c491871b3d84c89A494BD9e` / `0x8004B663056A597Dffe9eCcC1965A193B7388713` |
+| Agent bên bán demo | agentId **306** (`agentWallet` = ví `seller`), `https://agentpay-seller.fly.dev/v1/price/AVAX`, 45 điểm |
+| Seller điểm thấp (màn `BadScore`) | agentId **337** (ví `LOW_SELLER`), `https://agentpay-low-seller.fly.dev/v1/price/AVAX`, 0 điểm |
+| Bản Escrow cũ (bỏ) | `0xB382…f5aE` |
 
-## ⚠️ Vấn đề đã phát hiện (2026-11-08)
-PayCrow trust score **trả về 0 / insufficient_data cho mọi địa chỉ**, kể cả ví đã đăng ký ERC-8004:
+- `sessionFee` = $0,05 (`50000`), `feeBps` = 50; owner = ví `deployer`. Admin đổi bằng `setFees` (trần $0,10 / 1%).
+- Ví (trong `.env`): deployer/owner, guardian, arbiter, verifier, facilitator, scorer, keeper, seller, buyer-auto, attacker, buyer-2/3/4 (lịch sử cho 306), low-seller; `buyer-main` là ví MetaMask của người dùng (chỉ có địa chỉ). Hết AVAX thì chia từ deployer bằng `cast send`.
+- `buyer-auto` đã `registerBuyer`: 5 USDC/phiên, 10 USDC/ngày, minScore 30, admin = `buyer-main`. `buyer-main` chưa đăng ký (màn 1 của demo làm trên Dashboard).
+- ERC-8004 Identity có `getMetadata(agentId, "agentWallet")` trả ví nhận tiền (Escrow kiểm on-chain, F4); `register(string)` để đăng ký agent.
+- Gas thật mỗi phiên (phiên bình thường, 3 giao dịch): mở 302k, đóng 111k, finalize 204k ≈ **617k** ≈ $0,030–0,051 ở 7,5 gwei.
 
-| Ví | On-chain thực tế | PayCrow báo |
-|---|---|---|
-| `0x21fded74c901129977b8e28c2588595163e1e235` (chủ agent #1) | 3 agent, 699 tx | registered=false, 0 tx |
-| `0x81260dfa03b977df5900ddf30cf316aac79deefe` (chủ agent #5, #10) | 9 agent, 42 tx | registered=false, 0 tx |
+## Bẫy đã gặp (đừng lặp lại)
+- **EIP-170:** Escrow 23,9 KB, chỉ còn ~680 byte. Thêm code vào Escrow phải kiểm `forge build --sizes`; `optimizer_runs = 1` là cố ý.
+- Storage phiên là struct `Packed` (6 ô ghi lúc mở); `cumulativeAmount` / `passedAmount` **tính lại** từ `lastSeq` / `passCount` × giá; `sellerAgentId` lưu 96 bit (id lớn hơn bị revert `IdentityWalletMismatch`). `getSession` vẫn trả struct interface đầy đủ.
+- Test Foundry: `vm.prank` bị tiêu bởi lời gọi external đầu tiên (kể cả `escrow.domainSeparator()` lúc ký) → ký trước rồi mới prank. `vm.expectRevert` cũng áp vào lời gọi external kế tiếp.
+- viem `getBlockNumber()` cache 4 giây → dùng `{ cacheTime: 0 }` khi quét log.
+- `forge script` ghi file JSON ở bước mô phỏng, **trước** khi giao dịch thật được gửi.
+- `cast wallet new` in khóa ra stderr → dùng `2>&1` khi bắt output, đừng để khóa lộ ra log.
+- Test tích hợp Facilitator chạy anvil với `--chain-id 43113` (`startChain({ chainId: 43113 })`) vì Facilitator cố định domain USDC Fuji.
+- `api.avax-test.network` trả 429 cho IP Fly và máy local khi gọi nhiều → mọi `fallback` RPC dùng `rank`; seller dùng publicnode.
+- CI: test Verifier dùng giới hạn thật 500 ms/phép kiểm → turbo chạy `--concurrency=1`, Verifier `fileParallelism: false`. `ubuntu-latest` (26.04) không cài được Chromium cho Playwright 1.56 → ghim `ubuntu-24.04`.
+- Git Bash đổi đường dẫn `/data`, `origin/build:.env` → `MSYS_NO_PATHCONV=1`.
+- Windows: xóa thư mục sâu (worktree có `node_modules`) phải dùng `Remove-Item -LiteralPath "\\?\<path>"`. File tạm để trong scratchpad, không dùng `/tmp`.
 
-Khả năng: PayCrow trỏ sai registry ERC-8004 (ChaosChain docs ghi `0x19fad4adD9f8C4A129A078464B22E1506275FbDd`) và/hoặc RPC/API key nguồn Base chain phía server không hoạt động.
+## Trạng thái (2026-11-19) và việc tiếp theo
+- ✅ Code cả nhóm đã ở `build`: PR #60 (C SDK/demo, B runtime, D dashboard/E2E/demo, A Fly) và PR #66 (sửa Buyer open/close + nguồn Base của C, Scorer cache phiên, RPC `rank`, E2E Fuji, đo độ trễ). Tag **`v0.1.0-demo`** = `e2e1a7b`.
+- ✅ Fly (vùng `sin`, tài khoản Fly của người dùng), cả 5 app chạy code `build`: `https://agentpay-verifier.fly.dev/v1` (+ Keeper), `https://agentpay-facilitator.fly.dev`, `https://agentpay-scorer.fly.dev` (secret `ALCHEMY_BASE_URL` đã đặt), seller 306, seller 337. **Không chạy Verifier local nối Fuji khi bản Fly đang chạy** (cùng khóa, khác DB). `VERIFIER_BODY_KEY` trong `.env` = secret trên Fly, đừng đổi. Deploy lại seller làm mất trạng thái voucher trong bộ nhớ → chỉ deploy khi không có phiên OPEN.
+- ✅ E2E Fuji thật (E1, E2, E4, E9) xanh 6 lượt liên tiếp; Verifier p95 673 ms (mục tiêu < 800 ms). `minScore` mặc định 30 (D25), Scorer k = 5.
+- Tiếp theo: quay video demo trên Fuji (D đăng ký luật `buyer-main` trên Dashboard, người dùng ký MetaMask, `--scenario all`), slide (A: 6–7, B: 5, C: 3), tập pitch, nộp bài.
+- Repo public để nộp: `github.com/cukco/agentP_demo` = snapshot của `v0.1.0-demo`, **không có `.env`** và không có lịch sử. Repo private này vẫn chứa khóa ví test trong lịch sử git — không bao giờ public repo này.
 
-**Cập nhật 2026-11-12 (đã đọc code + kiểm on-chain):**
-- Địa chỉ `0x8004A818…` / `0x8004B663…` ghi ở trên **là bản chính thức** của ERC-8004 (v2.0.0, cùng địa chỉ trên mọi testnet). `0x19fad4…` theo docs ChaosChain không phải registry chính thức.
-- Nguyên nhân trong code: `packages/trust/src/sources/erc8004.ts` viết cứng `chain: base`, RPC `https://mainnet.base.org` và registry **mainnet**, nên ví trên Base Sepolia luôn bị báo `registered=false`; `packages/trust/src/sources/base-chain.ts` viết cứng chainId 8453 và trả rỗng khi thiếu API key. Chưa sửa.
-
-**Hệ quả:** `trust_gate` luôn "do_not_proceed", `safe_pay` sẽ chặn mọi giao dịch → chỉ có thể dùng `escrow_create` hoặc `x402_protected_call` thủ công. Chưa nên tin trust score cho tới khi sửa.
-
-## Câu hỏi còn mở
-- Arbiter khi dispute là ai (PayCrow, bên thứ ba, DAO)? Chưa rõ — cần xác minh trước khi dùng tiền thật.
-- Chưa đọc mã contract escrow; mô tả trên dựa theo mô tả công cụ MCP.
+## Code PayCrow cũ (tham khảo)
+`packages/trust/src/sources/erc8004.ts` và `base-chain.ts` viết cứng Base mainnet (chainId 8453), nên trust score PayCrow trên testnet luôn ra 0. **Chưa sửa** và AgentPay không dùng tới.
