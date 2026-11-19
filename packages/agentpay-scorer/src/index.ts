@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 export { createApp } from "./app.js";
 export { openDatabase } from "./db.js";
+export { walletLinkAuthorizationMessage } from "./proof.js";
 export { createChain } from "./chain.js";
 export const COMPONENT = "@agentpay/scorer" as const;
 

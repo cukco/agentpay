@@ -18,6 +18,9 @@ Environment: `PORT` (8788), `HOST` (127.0.0.1), `SCORER_DB` (`./scorer.db`),
   chain verification failure → 503, invalid input → 400. EIP-712 TTL is 3000 seconds.
 - `POST /v1/sellers/:agentId/wallet-proof`: frozen `WalletProofRequest`; `issuedAt`
   is an ISO-8601 timestamp. Sign the exact core `walletProofMessage` with the mainnet wallet.
+  When that wallet differs from the registered `agentWallet`, also send
+  `X-AgentPay-Wallet-Authorization`, signed by the **current registered payment wallet**.
+  Missing/wrong authorization returns 403; identity rotation during the request returns 409.
 - `GET /v1/health`: process/config health; scoring requests independently verify the chain.
 
 Reference score:
@@ -61,7 +64,35 @@ Integration test requires Anvil (`ANVIL_BIN` may override its location). It depl
 escrow with test registries/token, opens using the HTTP attestation, checks finalized score,
 and verifies expiry on chain. This is local Anvil coverage, not evidence of a Fuji run.
 
-Known integration boundaries: proving a wallet follows the frozen single-signature API;
-it does not authenticate the ERC-8004 owner as an HTTP caller. Identity rotation clears
-prior proofs. Stronger dual-owner authorization needs an interface review. The service
-currently rescans chunked history per request; an incremental index is needed for large deployments.
+## Authorization for linking another wallet (QA-03)
+
+The JSON body and core EIP-712 schemas remain unchanged. Linking a different mainnet
+wallet now requires a second `personal_sign` in the HTTP header above. The exported
+`walletLinkAuthorizationMessage(agentId, proof, chainId, escrow, agentWallet)` builds
+its exact text. It binds the consent to the agent ID, target wallet, timestamp, current
+payment wallet, chain and escrow. Both signatures must refer to the same fresh proof.
+A plain mainnet signature is insufficient to modify another agent's reference history.
+
+```ts
+import { walletLinkAuthorizationMessage } from "@agentpay/scorer";
+const authorization = await registeredPaymentWallet.signMessage({
+  message: walletLinkAuthorizationMessage(agentId, proof, chainId, escrow, agentWallet),
+});
+await fetch(`${scorerUrl}/v1/sellers/${agentId}/wallet-proof`, {
+  method: "POST",
+  headers: { "Content-Type": "application/json", "X-AgentPay-Wallet-Authorization": authorization },
+  body: JSON.stringify(proof),
+});
+```
+
+A proof for `mainnetWallet === agentWallet` already proves control of the payment wallet
+and does not need the header. Consent is bound to the registered **payment wallet**,
+not an independently authenticated NFT-owner HTTP session. Identity rotation invalidates
+links. Legacy database links without `proofVersion: 1` are cleared before scoring and
+must be proved again. CORS allows the additional header.
+
+This intentionally tightens authorization for cross-wallet linking: existing clients
+that only supply a mainnet proof must add the header. A/C should review that integration
+requirement before public rollout. No frozen core request fields or contract ABI changed.
+The service currently rescans chunked history per request; an incremental index is needed
+for large deployments.

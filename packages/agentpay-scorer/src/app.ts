@@ -5,7 +5,7 @@ import { cors } from "hono/cors";
 import { isAddress, type Address, type LocalAccount, type PublicClient } from "viem";
 import { createChain, type ChainConfig, type ScorerChain } from "./chain.js";
 import type { ScorerDatabase } from "./db.js";
-import { verifyWalletProof } from "./proof.js";
+import { verifyWalletProof, verifyWalletLinkAuthorization } from "./proof.js";
 import { createRoutescan } from "./sources/routescan.js";
 import { probe } from "./sources/probe.js";
 import { createBlocklist } from "./sources/blocklist.js";
@@ -33,7 +33,7 @@ export function createApp(deps: Dependencies) {
   const routescan = createRoutescan(deps.mainnetFetch, clock);
   const blocked = deps.blocked ?? createBlocklist();
   const app = new Hono();
-  app.use("*", cors({ origin: "*", allowMethods: ["GET", "POST", "OPTIONS"] }));
+  app.use("*", cors({ origin: "*", allowMethods: ["GET", "POST", "OPTIONS"], allowHeaders: ["Content-Type", "X-AgentPay-Wallet-Authorization"] }));
   app.use("*", bodyLimit({ maxSize: 4096 }));
   app.onError((_err, c) => c.json({ error: { code: "UPSTREAM_ERROR", message: "Scorer could not verify chain data" } }, 503));
   app.use("/v1/*/:agentId", async (c, next) => {
@@ -47,8 +47,12 @@ export function createApp(deps: Dependencies) {
     let s = db.seller(id);
     if (!s || s.payTo.toLowerCase() !== wallet.toLowerCase()) {
       // Ownership rotation invalidates the old wallet's proofs and probe result.
-      s = { agentId: id, payTo: wallet, endpoints: [], mainnetWallets: [], lastProbe: null };
+      s = { agentId: id, payTo: wallet, endpoints: [], mainnetWallets: [], proofVersion: 1, lastProbe: null };
       db.saveSeller(s);
+    }
+    if (s.proofVersion !== 1) {
+      // Legacy links were not authorized by agentWallet; require fresh proofs.
+      s = { ...s, mainnetWallets: [], proofVersion: 1 }; db.saveSeller(s);
     }
     return s;
   }
@@ -109,6 +113,12 @@ export function createApp(deps: Dependencies) {
     const proof = await verifyWalletProof(id, input, clock());
     if (!proof) return c.json({ error: { code: "BAD_REQUEST", message: "Invalid or expired wallet proof" } }, 400);
     const s = await seller(id);
+    const authorized = await verifyWalletLinkAuthorization(id, proof, s.payTo, config.chainId, config.escrow,
+      c.req.header("X-AgentPay-Wallet-Authorization"));
+    if (!authorized) return c.json({ error: { code: "BAD_REQUEST", message: "Registered agentWallet must authorize linking another wallet" } }, 403);
+    const latest = await chain.wallet(BigInt(id));
+    if (latest.toLowerCase() !== s.payTo.toLowerCase())
+      return c.json({ error: { code: "BAD_REQUEST", message: "Agent wallet changed; obtain a new authorization" } }, 409);
     if (!s.mainnetWallets.some(w => w.toLowerCase() === proof.mainnetWallet.toLowerCase())) {
       if (s.mainnetWallets.length >= 5) return c.json({ error: { code: "BAD_REQUEST", message: "At most five proven wallets per agent" } }, 400);
       s.mainnetWallets.push(proof.mainnetWallet); db.saveSeller(s);
