@@ -26,7 +26,7 @@ const spec: VerificationSpec = {
   checks: [{ id: "file", type: "hash-match", expectedHash: bodyHash(binary) }],
 };
 
-function fixture(store = createMemorySellerStore(), poll = false) {
+function fixture(store = createMemorySellerStore(), poll = false, extra: Partial<SellerOptions> = {}) {
   let time = 1000;
   const session = { state: SessionState.OPEN, seller: sellerAccount.address, sellerAgentId: 12n, verifier: verifier.address,
     voucherSigner: buyer.address, specHash: specHash(spec), expiry: 1100n, lastSeq: 0, cap: 500_000n,
@@ -42,6 +42,7 @@ function fixture(store = createMemorySellerStore(), poll = false) {
     verifierUrl: spec.verifier.endpoint, clock: () => time, fetch,
     publicClient: { readContract, waitForTransactionReceipt } as unknown as SellerOptions["publicClient"],
     walletClient: { writeContract, chain: undefined } as unknown as SellerOptions["walletClient"],
+    ...extra,
   };
   const sdk = createAgentPaySeller(options);
   if (!poll) sdk.stop();
@@ -85,6 +86,17 @@ it("binds Delivery to the exact binary response without consuming the binary req
   const delivery = { message: fromWire<Delivery>("Delivery", wire.message), signature: wire.signature };
   expect(delivery.message).toEqual({ seq: 1, sessionId: 1n, bodyHash: bodyHash(bytes), specHash: specHash(spec), requestHash: signed.message.requestHash });
   expect(await verifyDelivery(chainId, escrow, delivery, sellerAccount.address)).toBe(true);
+});
+
+it("behind a TLS proxy takes the scheme from X-Forwarded-Proto only with trustProxy", async () => {
+  const internal = url.replace("https:", "http:");
+  const forwarded = { "x-forwarded-proto": "https" };
+  const proxied = fixture(undefined, false, { trustProxy: true });
+  expect((await (await proxied.app.request(internal, { headers: forwarded })).json()).resource.url).toBe(url);
+  // The buyer signed requestHash over the public https URL.
+  expect((await proxied.app.request(internal, { headers: { ...forwarded, ...header(await voucher()) } })).status).toBe(200);
+  const direct = fixture();
+  expect((await (await direct.app.request(internal, { headers: forwarded })).json()).resource.url).toBe(internal);
 });
 
 describe("rejects before calling the seller handler", () => {

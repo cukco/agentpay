@@ -30,7 +30,7 @@ async function main() {
   if (paymentChain !== CHAIN_ID.fuji || oracleChain !== CHAIN_ID.avalanche) throw new Error("Wrong RPC network");
   const app = createApp({ chainId: CHAIN_ID.fuji, account, escrow, asset, publicClient,
     walletClient: createWalletClient({ chain: avalancheFuji, transport, account }), sellerAgentId: BigInt(env.SELLER_AGENT_ID),
-    verifier: { address: verifier, endpoint }, verifierUrl: endpoint, faultToken,
+    verifier: { address: verifier, endpoint }, verifierUrl: endpoint, faultToken, trustProxy: env.TRUST_PROXY === "true",
     clock: () => Math.floor(Date.now() / 1000), readQuote: createPriceReader(oracle),
   });
   const server = serve({ fetch: app.fetch, port: 4021, hostname: env.HOST ?? "127.0.0.1" },

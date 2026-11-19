@@ -28,6 +28,12 @@ export interface SellerOptions {
   clock: () => number;
   store?: SellerStore;
   fetch?: typeof fetch;
+  /**
+   * Behind a TLS-terminating proxy (Fly.io, Caddy) the app sees http://. When true, the scheme of the
+   * advertised resource and of requestHash comes from X-Forwarded-Proto. Enable only when the proxy is the
+   * sole way to reach the seller, otherwise a client could choose the scheme.
+   */
+  trustProxy?: boolean;
 }
 
 export interface AgentPaySeller {
@@ -43,6 +49,15 @@ function readVoucher(value: WireSigned<Voucher>) {
       !/^0x[0-9a-fA-F]{64}$/.test(message.requestHash) ||
       !/^0x[0-9a-fA-F]{130}$/.test(value.signature)) throw new Error("Malformed Voucher");
   return { message, signature: value.signature };
+}
+
+/** Public URL of the request: the internal URL with the scheme the client used, when the proxy is trusted. */
+export function publicRequestUrl(internal: string, forwardedProto: string | undefined, trustProxy: boolean): string {
+  const proto = forwardedProto?.split(",", 1)[0]?.trim().toLowerCase();
+  if (!trustProxy || (proto !== "https" && proto !== "http")) return internal;
+  const url = new URL(internal);
+  url.protocol = proto + ":";
+  return url.href;
 }
 
 export function createAgentPaySeller(deps: SellerOptions): AgentPaySeller {
@@ -85,7 +100,7 @@ export function createAgentPaySeller(deps: SellerOptions): AgentPaySeller {
   }
 
   const middleware: MiddlewareHandler = async (context, next) => {
-    const url = context.req.url;
+    const url = publicRequestUrl(context.req.url, context.req.header("x-forwarded-proto"), deps.trustProxy === true);
     const payment: PaymentRequired = { x402Version: 2, resource: { url }, accepts: [offer],
       extensions: { agentpay: { version: AGENTPAY_VERSION, session: terms, verificationSpec: spec } } };
     const header = context.req.header(HEADERS.PAYMENT_SIGNATURE);
