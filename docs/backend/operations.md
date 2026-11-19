@@ -87,3 +87,13 @@ lại tail 64 block và phần mới, vẫn đối chiếu count với registry 
 (`discoveryMs`) và delivery có thanh toán. Mẫu benchmark có cả request đầu tiên;
 không loại request chậm khỏi p95. Kết quả local/Fuji là phép đo trên một máy và RPC
 cụ thể, không phải cam kết SLA cho hạ tầng public chưa triển khai.
+
+Đo trên bản đang chạy (Fly, vùng `sin`) từ chính log `relay` của Verifier:
+
+```sh
+flyctl logs -a agentpay-verifier --no-tail | node scripts/latency-report.mjs          # bảng p50/p95/max
+flyctl logs -a agentpay-verifier --no-tail | node scripts/latency-report.mjs --json   # cho slide 5
+```
+
+Script bỏ dòng trùng `(sessionId, seq)` và không loại request chậm. `flyctl logs --no-tail`
+chỉ trả phần log gần nhất, nên chạy ngay sau một lượt E2E Fuji.
