@@ -119,6 +119,8 @@ function walletFor(rpc: string, account: PrivateKeyAccount, transport?: ReturnTy
 export interface ChainOptions {
   chainId?: number;
   fork?: { url: string; fundingAddress: Address; blockNumber?: number };
+  /** false = leave the buyer unregistered (the test registers its own rules). */
+  buyerRules?: boolean;
 }
 export async function startChain(opts: ChainOptions = {}): Promise<TestChain> {
   if (opts.fork) {
@@ -209,6 +211,12 @@ export async function startChain(opts: ChainOptions = {}): Promise<TestChain> {
     await write(idr, idA.abi, "setAgentWallet", [agentId, accounts.seller.address]);
     await write(idr, idA.abi, "setTokenURI", [agentId, "data:application/json;base64," + Buffer.from(JSON.stringify({ services: [{ endpoint: "http://127.0.0.1" }] })).toString("base64")]);
     await write(usdc, usdcA.abi, "mint", [accounts.buyer.address, 1_000_000_000n]);
+  }
+  // Unregistered buyers cannot open sessions: give the test buyer permissive rules unless the test registers its own.
+  if (opts.buyerRules !== false) {
+    await write(escrow, agentPaySessionEscrowAbi as Abi, "registerBuyer", [accounts.owner.address,
+      { maxPerSession: 20_000_000n, dailyCap: 1_000_000_000_000n, minScore: 0, paused: false, sellerAllowlistOn: false }],
+      walletFor(rpc, accounts.buyer));
   }
   const deployBlock = await publicClient.getBlockNumber({ cacheTime: 0 });
 

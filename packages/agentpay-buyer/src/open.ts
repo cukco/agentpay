@@ -17,8 +17,12 @@ const SESSION_READ_RETRY_MS = 500;
 /** Scorer recomputes history before signing; 5 s was too tight once a seller had dozens of sessions on Fuji. */
 const ATTESTATION_TIMEOUT_MS = 10_000;
 
+/** Escrow buyer-rule reverts at open: a fixed enum, safe to show the agent and the user. */
+export const BUYER_RULE_ERRORS = ["OverPerSession", "BadScore", "OverDailyCap", "BuyerIsPaused", "SellerNotAllowed", "BuyerNotRegistered"] as const;
+export type BuyerRuleError = (typeof BUYER_RULE_ERRORS)[number];
+
 export class BuyerSessionPolicyError extends Error {
-  constructor(readonly code: "OverPerSession" | "BadScore") {
+  constructor(readonly code: BuyerRuleError) {
     super(code);
     this.name = "BuyerSessionPolicyError";
   }
@@ -134,8 +138,8 @@ export async function open(deps: BuyerModeOptions, store: BuyerStore, payment: P
   };
   try {
     const result = await json<SettleResponse>(deps, endpoint(deps.facilitatorUrl, ROUTES.facilitator.settle()), 20_000, payload);
-    if (!result.success && (result.errorReason === "OverPerSession" || result.errorReason === "BadScore")) {
-      throw new BuyerSessionPolicyError(result.errorReason);
+    if (!result.success && (BUYER_RULE_ERRORS as readonly string[]).includes(result.errorReason ?? "")) {
+      throw new BuyerSessionPolicyError(result.errorReason as BuyerRuleError);
     }
     if (!result.success || result.sessionId !== id) throw new Error("Settler did not confirm the expected session");
   } catch (error) {

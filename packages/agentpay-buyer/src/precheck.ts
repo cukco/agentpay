@@ -67,9 +67,18 @@ export async function checkSeller(deps: BuyerCommonOptions, payment: PaymentRequ
   }
 }
 
+export class BuyerLocalLimitError extends Error {
+  constructor(readonly maxPerSession: bigint) {
+    super("Session cap exceeds the local spending limit");
+    this.name = "BuyerLocalLimitError";
+  }
+}
+
 export function checkLimits(deps: BuyerCommonOptions, payment: PaymentRequired, url: URL): void {
   const { session } = payment.extensions.agentpay;
   const { defaultCap: cap, defaultExpirySec: expiry, softPolicy } = deps;
+  // Named so the agent can tell the user which local limit stopped it (the on-chain rules never saw this request).
+  if (cap > softPolicy.maxPerSession) throw new BuyerLocalLimitError(softPolicy.maxPerSession);
   if (cap < BigInt(session.minCap) || cap > BigInt(session.maxCap) || cap > softPolicy.maxPerSession ||
       BigInt(session.pricePerRequest) > softPolicy.maxPricePerRequest ||
       !Number.isSafeInteger(expiry) || expiry < 1 || expiry > session.maxExpirySec ||

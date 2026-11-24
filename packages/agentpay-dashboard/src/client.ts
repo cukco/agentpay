@@ -3,7 +3,8 @@ import { createPublicClient, createWalletClient, custom, http, parseAbi, type Ab
 import { avalancheFuji } from "viem/chains";
 
 declare global { interface Window { ethereum?: EIP1193Provider } }
-export interface Config { escrow: Address; usdc: Address; startBlock: bigint; rpc: string; verifier: string; scorer: string; local: boolean }
+/** `history` = earlier escrow deployments whose events still show in the overview (sessions, volume, feedback). */
+export interface Config { escrow: Address; usdc: Address; startBlock: bigint; rpc: string; verifier: string; scorer: string; local: boolean; history?: Address[] }
 export interface BuyerState {
   policy: PolicyParams & { admin: Address };
   bucket: { available: bigint; lastUpdate: bigint };
@@ -26,7 +27,7 @@ export function createClient(config: Config) {
     const start = cursor > config.startBlock + 12n ? cursor - 12n : config.startBlock;
     const events = abi.filter(e => e.type === "event");
     const range = async (from: bigint, to: bigint) =>
-      client.getLogs({ address: config.escrow, events, fromBlock: from, toBlock: to, strict: true });
+      client.getLogs({ address: [config.escrow, ...(config.history ?? [])], events, fromBlock: from, toBlock: to, strict: true });
     // Public Fuji RPCs accept 50k-block ranges; fall back to 2k chunks for stricter endpoints.
     const chunk = async (from: bigint, to: bigint) => {
       try { return await range(from, to); }
@@ -88,7 +89,9 @@ export async function loadConfig(): Promise<Config> {
     if (!response.ok) throw new Error("Chưa có deployments/local.json. Hãy chạy anvil-up trước.");
     deployment = await response.json();
   }
-  return { escrow: deployment.escrow, usdc: deployment.usdc, startBlock: BigInt(deployment.deployBlock ?? 0),
+  const legacy = deployment.legacyEscrows ?? [];
+  const first = legacy.reduce((min, l) => (BigInt(l.deployBlock) < min ? BigInt(l.deployBlock) : min), BigInt(deployment.deployBlock ?? 0));
+  return { escrow: deployment.escrow, usdc: deployment.usdc, startBlock: first, history: legacy.map(l => l.escrow),
     rpc: env.VITE_RPC_URL ?? (local ? "http://127.0.0.1:8545" : "https://avalanche-fuji-c-chain-rpc.publicnode.com"),
     verifier: env.VITE_VERIFIER_URL ?? "/api/verifier", scorer: env.VITE_SCORER_URL ?? "/api/scorer", local };
 }

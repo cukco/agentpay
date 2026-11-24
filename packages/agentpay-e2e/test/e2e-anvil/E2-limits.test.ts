@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { fixture, policy } from "../helpers.js";
 import { agentPaySessionEscrowAbi } from "@agentpay/core";
-const get = fixture();
+const get = fixture({ buyerRules: false });
 it("E2: over-cap and low-score attempts are rejected without opening a session", async () => {
   const s = get(), buyer = s.chain.accounts.buyer.address;
   await s.write("registerBuyer", [s.chain.accounts.owner.address, { ...policy, minScore: 50 }], "buyer");

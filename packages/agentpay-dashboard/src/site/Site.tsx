@@ -4,7 +4,7 @@ import { sessionsFrom, totalsFrom, type Totals } from "../summary.js";
 
 const APP = import.meta.env.DEV ? "/" : "/app";
 const REPO = "https://github.com/cukco/agentP_demo";
-const ESCROW = "0xEbBE6E2cCE97a6C2Cb93563936b5846481C942ac";
+const ESCROW = "0x08708b61D2B8b28F141CAAAc82D04894B8611012";
 
 function Mark({ size = 26 }: { size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" fill="#e84142" /><path d="M12 5 19 12 12 19 5 12Z" fill="none" stroke="#fff" strokeWidth="2" /><path d="M12 9.5 14.5 12 12 14.5 9.5 12Z" fill="#fff" /></svg>;

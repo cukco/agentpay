@@ -1,4 +1,4 @@
-import { BuyerReceiptError, BuyerSessionPolicyError, type AgentPayBuyer } from "@agentpay/buyer";
+import { BuyerLocalLimitError, BuyerReceiptError, BuyerSessionPolicyError, type AgentPayBuyer } from "@agentpay/buyer";
 import { Outcome, type Receipt, type Wire } from "@agentpay/core";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { formatUnits } from "viem";
@@ -75,7 +75,12 @@ export function createAgentPayMcp({ buyer, status, redact = [] }: AgentPayMcpOpt
       // Never expose arbitrary SDK, RPC, wallet, filesystem or HTTP errors. On-chain buyer-rule rejections are a
       // fixed enum the agent must see, so it can tell the user which rule stopped the payment.
       if (cause instanceof BuyerSessionPolicyError) {
-        return send({ error: "Blocked by on-chain buyer rules", rule: cause.code === "BadScore" ? "BadScore" : "OverPerSession" }, true);
+        return send({ error: "Blocked by on-chain buyer rules", rule: cause.code,
+          ...(cause.code === "BuyerNotRegistered" ? { fix: "The wallet owner must register spending rules first (pnpm agentpay:rules or the Dashboard)." } : {}) }, true);
+      }
+      if (cause instanceof BuyerLocalLimitError) {
+        return send({ error: "Blocked by the local spending limit (AGENTPAY_MAX_CAP_USD)", rule: "LocalCap",
+          maxPerSessionUsdc: formatUnits(cause.maxPerSession, 6) }, true);
       }
       return includeReceipt && cause instanceof BuyerReceiptError
         ? send({ error: "Seller response did not pass verification", receipt: receiptSummary(cause.receipt.message) }, true)

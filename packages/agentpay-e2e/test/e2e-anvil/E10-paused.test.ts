@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { fixture, policy } from "../helpers.js";
-const get = fixture();
+const get = fixture({ buyerRules: false });
 it("E10 contract boundary: admin pause prevents Facilitator opening a session", async () => {
   const s = get();
   await s.write("registerBuyer", [s.chain.accounts.owner.address, policy], "buyer");

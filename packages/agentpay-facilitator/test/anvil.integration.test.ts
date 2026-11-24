@@ -70,9 +70,9 @@ describe("B facilitator x real escrow (anvil)", () => {
     expect(await post(a, "/verify", await payload({}, { usdcName: "USDC" }))).toMatchObject({ isValid: false, invalidReason: "BAD_AUTH_SIG" });
   }, 60_000);
   it("contract revert surfaces by name (cap above buyer rule -> OverPerSession)", async () => {
-    const buyer = chain.wallet("buyer");
-    const h = await buyer.writeContract({ address: chain.escrow, abi: agentPaySessionEscrowAbi as Abi, functionName: "registerBuyer",
-      args: [chain.accounts.owner.address, { maxPerSession: 500_000n, dailyCap: 10_000_000n, minScore: 0, paused: false, sellerAllowlistOn: false }] });
+    const admin = chain.wallet("owner"); // the buyer's admin tightens its rules below the 1 USDC cap
+    const h = await admin.writeContract({ address: chain.escrow, abi: agentPaySessionEscrowAbi as Abi, functionName: "tighten",
+      args: [chain.accounts.buyer.address, { maxPerSession: 500_000n, dailyCap: 10_000_000n, minScore: 0, paused: false, sellerAllowlistOn: false }] });
     await chain.publicClient.waitForTransactionReceipt({ hash: h as Hex });
     const { app: a, clockRef } = app(); clockRef.now = Number(await chain.now());
     expect(await post(a, "/verify", await payload())).toMatchObject({ isValid: false, invalidReason: "OverPerSession" });

@@ -3,7 +3,7 @@ import { mkdir, writeFile, unlink } from "node:fs/promises";
 import { startChain, type TestChain } from "../../agentpay-keeper/test/helpers/chain.js";
 let chain: TestChain;
 test.beforeAll(async () => {
-  chain = await startChain({ chainId: 43113 });
+  chain = await startChain({ chainId: 43113, buyerRules: false });
   await mkdir(new URL("../../../deployments/", import.meta.url), { recursive: true });
   await writeFile(new URL("../../../deployments/local.json", import.meta.url), JSON.stringify({ chainId: 43113, escrow: chain.escrow, usdc: chain.usdc, deployBlock: "0", rpc: chain.rpc }));
 });
@@ -11,10 +11,16 @@ test.afterAll(async () => { await chain?.stop(); await unlink(new URL("../../../
 test("register, tighten, propose, cancel and pause using real escrow", async ({ page }) => {
   await page.route("**/deployments/local.json", async route => route.fulfill({ json: { chainId: 43113, escrow: chain.escrow, usdc: chain.usdc, deployBlock: "0", rpc: chain.rpc } }));
   await page.route("http://127.0.0.1:8545/**", route => route.continue({ url: chain.rpc }));
-  await page.addInitScript(({ rpc, account }) => {
-    let connected = false;
+  await page.addInitScript(({ rpc, account: first }) => {
+    let connected = false, account = first;
+    const listeners: Record<string, ((value: unknown) => void)[]> = {};
+    // Lets the test switch MetaMask accounts: the agent registers, then the human admin manages the rules.
+    Object.defineProperty(window, "__setAccount", { value: (next: string) => {
+      account = next; for (const fn of listeners.accountsChanged ?? []) fn([next]);
+    } });
     const provider = {
-      on() {}, removeListener() {},
+      on(event: string, fn: (value: unknown) => void) { (listeners[event] ??= []).push(fn); },
+      removeListener(event: string, fn: (value: unknown) => void) { listeners[event] = (listeners[event] ?? []).filter(f => f !== fn); },
       async request({ method, params }: { method: string; params?: unknown[] }) {
         if (method === "eth_accounts") return connected ? [account] : [];
         if (method === "eth_requestAccounts") { connected = true; return [account]; }
@@ -29,7 +35,17 @@ test("register, tighten, propose, cancel and pause using real escrow", async ({ 
   }, { rpc: chain.rpc, account: chain.accounts.buyer.address });
   await page.goto("/#rules");
   await page.getByRole("button", { name: "Kết nối ví" }).click();
+  // The agent wallet cannot be its own admin: the form refuses it (and so would the Escrow, AdminIsBuyer).
+  await page.getByLabel("Ví admin").fill(chain.accounts.buyer.address);
   await page.getByRole("button", { name: "Đăng ký luật", exact: true }).click();
+  await expect(page.getByText(/Admin phải là ví khác ví agent/)).toBeVisible();
+  await page.getByLabel("Ví admin").fill(chain.accounts.owner.address);
+  await page.getByRole("button", { name: "Đăng ký luật", exact: true }).click();
+  await expect(page.getByText("Đang hoạt động", { exact: true })).toBeVisible();
+  // Switch MetaMask to the admin (human) wallet and open the agent's rules.
+  await page.evaluate(admin => (window as unknown as { __setAccount(a: string): void }).__setAccount(admin), chain.accounts.owner.address);
+  await page.getByLabel("Ví người mua").fill(chain.accounts.buyer.address);
+  await page.getByRole("button", { name: "Xem luật" }).click();
   await expect(page.getByText("Đang hoạt động", { exact: true })).toBeVisible();
   await page.getByLabel("Hạn mỗi phiên (USDC)").fill("0.5");
   await page.getByRole("button", { name: "Siết luật ngay" }).click();

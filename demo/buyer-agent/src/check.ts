@@ -78,8 +78,8 @@ else {
   await check("Luật chi tiêu trên chain", async () => {
     const policy = await client.readContract({ address: escrow, abi: agentPaySessionEscrowAbi, functionName: "buyerPolicy", args: [address] });
     if (policy.admin === zeroAddress) {
-      // On stage the "20 USDC" and low-score scenes only get blocked when rules are registered.
-      return [!process.argv.includes("--demo"), `chưa đăng ký → luật mặc định: tối đa 20 USDC/phiên${process.argv.includes("--demo") ? " → chạy pnpm agentpay:rules -- --admin <ví MetaMask>" : ""}`];
+      // The Escrow refuses every session from a wallet without rules (BuyerNotRegistered).
+      return [false, "chưa đăng ký → Escrow không cho mở phiên. Chạy pnpm agentpay:rules -- --admin <ví MetaMask của bạn>"];
     }
     const left = await client.readContract({ address: escrow, abi: agentPaySessionEscrowAbi, functionName: "availableDaily", args: [address] });
     return [!policy.paused && left >= 500_000n, `${formatUnits(policy.maxPerSession, 6)}/phiên · còn ${formatUnits(left, 6)} USDC hôm nay · điểm ≥ ${policy.minScore}${policy.paused ? " · ĐANG DỪNG" : ""}`];

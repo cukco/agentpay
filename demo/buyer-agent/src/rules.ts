@@ -41,7 +41,7 @@ if (await show()) {
   process.exit(0);
 }
 if (!values.admin) {
-  console.log(`Ví agent ${account.address} chưa có luật (Escrow dùng luật mặc định: tối đa 20 USDC/phiên).\n` +
+  console.log(`Ví agent ${account.address} chưa có luật, nên Escrow chưa cho mở phiên nào.\n` +
     "Đặt luật: pnpm agentpay:rules -- --admin <ví của bạn> [--per-session 5] [--daily 10] [--min-score 30]");
   process.exit(0);
 }

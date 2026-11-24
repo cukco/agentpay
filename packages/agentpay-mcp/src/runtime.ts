@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createAgentPayBuyer, createFileBuyerStore, type BuyerOptions, type BuyerStore } from "@agentpay/buyer";
-import { CHAIN_ID, DEPLOYMENTS, LIMITS, Outcome, SessionState, ZERO_ADDRESS, agentPaySessionEscrowAbi, bodyHash } from "@agentpay/core";
+import { CHAIN_ID, DEPLOYMENTS, Outcome, SessionState, ZERO_ADDRESS, agentPaySessionEscrowAbi, bodyHash } from "@agentpay/core";
 import { decryptKeystore } from "@ethersproject/json-wallets";
 import { createPublicClient, createWalletClient, erc20Abi, formatUnits, http, isAddress, isAddressEqual, parseAbi, type Address } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
@@ -43,7 +43,7 @@ export function createBuyerStatus(options: {
     ]);
     const registered = !isAddressEqual(policy.admin, ZERO_ADDRESS);
     return { balanceUsdc: formatUnits(balance, 6), sessions: sessions.filter(session => session !== undefined), policy: {
-      admin: policy.admin, maxPerSessionUsdc: formatUnits(registered ? policy.maxPerSession : LIMITS.DEFAULT_MAX_PER_SESSION, 6),
+      admin: policy.admin, maxPerSessionUsdc: formatUnits(registered ? policy.maxPerSession : 0n, 6), // unregistered: no session can open
       dailyCapUsdc: formatUnits(policy.dailyCap, 6), minScore: policy.minScore, paused: policy.paused,
       sellerAllowlistOn: policy.sellerAllowlistOn,
     } };
@@ -103,7 +103,9 @@ export async function createAgentPayMcpFromEnv(env: NodeJS.ProcessEnv, clock: ()
   const buyer = createAgentPayBuyer({ mode: "auto", chainId: chain.id, account, publicClient, walletClient, trustedEscrows: [escrow],
     facilitatorUrl, scorerUrl, clock, store, checks: adapter.checks, supportsSpec: adapter.supportsSpec,
     defaultCap: amount(env.AGENTPAY_DEFAULT_CAP_USD ?? "1"), defaultExpirySec: 3600,
-    softPolicy: { maxPerSession: amount(env.AGENTPAY_MAX_CAP_USD ?? "1"), maxPricePerRequest: amount(env.AGENTPAY_MAX_PRICE_USD ?? "0.01") },
+    // Escrow v2 requires on-chain rules for every buyer, so those (set by the human admin) are the real per-session
+    // limit; the local ceiling defaults to the protocol maximum and only exists to be tightened further.
+    softPolicy: { maxPerSession: amount(env.AGENTPAY_MAX_CAP_USD ?? "20"), maxPricePerRequest: amount(env.AGENTPAY_MAX_PRICE_USD ?? "0.01") },
   });
   return createAgentPayMcp({ buyer, redact, status: createBuyerStatus({ publicClient, buyer: account.address, escrow, chainId: chain.id, store }) });
 }
