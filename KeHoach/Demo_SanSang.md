@@ -29,6 +29,7 @@ powershell -ExecutionPolicy Bypass -File scripts/demo-buyer.ps1 -Build   # Termi
 | Tập màn 2–7 với ví tập | `scripts/demo-buyer.ps1 -Rehearsal` (MetaMask chọn ví tập) |
 | **Quay thật** màn 3–7 | `scripts/demo-buyer.ps1` (MetaMask chọn `buyer-main`) |
 | Quay lại riêng màn 7 | `scripts/demo-buyer.ps1 -Mode auto -Scenario injection` |
+| Màn 8 (MCP) | Terminal 3: `claude` ở gốc repo, `/mcp` phải thấy `agentpay ✔`; `pnpm agentpay:check` phải còn ≥ 0,5 USDC hạn mức |
 | Không có MetaMask (dự phòng) | `scripts/demo-buyer.ps1 -Mode auto -Scenario paid` |
 
 `demo:check` kiểm: RPC, Verifier/Facilitator/Scorer, điểm 306 ≥ 30 và 337 < 30, tốc độ Scorer, hai Seller trả 402 HTTPS đúng Verifier, **tắt công tắc lỗi**, phí phiên 0,05, tiền/AVAX/luật của ví MetaMask và `buyer-auto`, gas của các ví service.

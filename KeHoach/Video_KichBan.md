@@ -7,7 +7,7 @@ Chưa quay/chưa có giao dịch Fuji của lượt demo này. Không thay bằn
 
 Hướng dẫn đầy đủ (checklist, ví tập, xử lý sự cố, số liệu slide): [Demo_SanSang.md](Demo_SanSang.md).
 
-- Toàn bộ service chạy trên Fly, code `build`: Seller 306 (45 điểm), Seller điểm thấp 337 (0 điểm), Verifier + Keeper, Facilitator, Scorer. **Không chạy Seller hoặc Verifier trên máy.**
+- Toàn bộ service chạy trên Fly, code `build`: Seller 306 (điểm ~45–47, thay đổi theo lịch sử), Seller điểm thấp 337 (0 điểm), Verifier + Keeper, Facilitator, Scorer. **Không chạy Seller hoặc Verifier trên máy.**
 - `buyer-main` là ví MetaMask của người dùng (chưa đăng ký luật, làm ở màn 2). `buyer-auto` đã đăng ký 5 USDC/phiên, 10 USDC/ngày, minScore 30 (admin `buyer-main`), dùng cho màn 7.
 - Mỗi take khóa 1 USDC hạn mức ngày (10 USDC/24 giờ, kể cả phần được hoàn) → tối đa khoảng 9 take/ngày cho một ví.
 - `sessionFee` trên chain = 0,05 USDC, `feeBps` = 50, challenge window 30 giây → số tiền ở màn 6 đúng như kịch bản.
@@ -24,16 +24,23 @@ powershell -ExecutionPolicy Bypass -File scripts/demo-buyer.ps1          # Termi
 
 ## Từng màn
 
+Cập nhật 19/11 tối: màn 8 quay như **người lạ** cài MCP từ repo public `agentP_demo` (thư mục mới `Desktop
+guoi-la`, ví agent mới tạo bằng `pnpm agentpay:wallet`, USDC từ faucet.circle.com). Đoạn cài 8a–8c tua nhanh ×4–×8. Màn 3–7 chạy liền một lệnh; demo tự gửi lại request nếu Verifier báo `INCONCLUSIVE · Chainlink chậm` (không tính tiền).
+
 | Thời gian | Màn hình, người thao tác | Thao tác/lệnh | Lời thoại tiếng Việt | Chữ trên màn hình |
 |---|---|---|---|---|
-| 00:00–00:20 | Slide vấn đề; D nói | Chuyển slide 2, không gõ lệnh | Agent có thể mua API tự động, nhưng dữ liệu sai vẫn có thể làm mất tiền. Ký quỹ từng request lại tốn quá nhiều giao dịch. AgentPay gộp thanh toán theo phiên và kiểm định từng kết quả. | Không đạt thì không trả |
-| 00:20–00:40 | Dashboard + MetaMask; D thao tác, A kiểm chain | Kết nối Fuji → nhập $5, $10, 30 → Đăng ký luật → xác nhận ví | Người dùng đặt giới hạn cho ví EOA: năm đô mỗi phiên, mười đô mỗi ngày, điểm tối thiểu ba mươi. Siết luật có hiệu lực ngay; nới luật phải chờ. | $5/phiên · $10/ngày · minScore 30 |
-| 00:40–01:00 | Terminal riêng + trang approve; C thao tác | `scripts/demo-buyer.ps1`; mở URL approve riêng trong Chrome có MetaMask | Tôi duyệt một phiên một đô, thấy rõ bên bán, giá và hạn mức. Agent chỉ giữ khóa tạm để ký Voucher trong phiên; Facilitator khóa USDC vào Escrow. | 1 lần duyệt · $1 được ký quỹ |
-| 01:00–01:40 | Dashboard Live, Buyer terminal; C thao tác | D nhập sessionId do CLI in ra; để 15 request PASS tự chạy | Mỗi request giá một cent. Mười lăm kết quả đạt kiểm định được ghi bằng Receipt có chữ ký. Các request dùng Voucher off-chain; không cần một giao dịch chain cho mỗi lần gọi. | PASS 1 → 15 · $0,01/request |
-| 01:40–02:10 | Dashboard Live + log đã che; C thao tác, B theo dõi | Demo tự bật lỗi +20% từ request 16; chờ 3 FAIL, closeSession và Keeper finalize | Khi giá bên bán lệch hai mươi phần trăm, kiểm định không đạt. Ba lần lỗi liên tiếp đóng phiên. Bên bán chỉ được tính tiền phần PASS; Keeper chốt sau cửa sổ khiếu nại. | FAIL ×3 · ORACLE_DEVIATION |
-| 02:10–02:30 | Số dư + event FeedbackGiven; D nói, A mở explorer | Mở hash close/finalize thật; đối chiếu log và số dư | Với phí phiên năm cent và phí bên bán không phẩy năm phần trăm, bên bán nhận 0,14925 USDC, người mua nhận lại 0,80. Tổng phí 0,05075; tổng đúng một USDC. Feedback phiên phản ánh 15 trên 18 request PASS. | Seller 0,14925 · Buyer 0,80 · Fee 0,05075 USDC |
-| 02:30–02:50 | Buyer auto + Dashboard; C thao tác | Tự chạy sau màn 6 (`--scenario all`); quay riêng: `scripts/demo-buyer.ps1 -Mode auto -Scenario injection` | Yêu cầu mở phiên hai mươi đô vượt giới hạn bị từ chối. Bên bán điểm thấp cũng bị từ chối. Không có phiên nào mở và không có USDC bị khóa cho hai yêu cầu này. | OverPerSession · BadScore |
-| 02:50–03:00 | Slide kinh tế/lộ trình; D nói | Chuyển slide 6 rồi slide 10 | Gộp request thành phiên giảm số giao dịch và tạo bằng chứng kiểm định. Một phiên mười tám request chỉ cần ba giao dịch, khoảng 656 nghìn gas trên Fuji; bước tiếp theo là mở rộng Verifier và dùng thêm dịch vụ. | 18 request · 3 giao dịch · ~656k gas — đo trên Fuji 19/11 |
+| 00:00–00:15 | 1 · Slide vấn đề | Slide 2 | AI agent đã tự mua được API. Nhưng dữ liệu sai vẫn bị trả tiền, còn ký quỹ từng request thì tốn quá nhiều giao dịch. | Không đạt thì không trả |
+| 00:15–00:30 | 2 · Dashboard tab Luật + MetaMask (`buyer-main`) | Kết nối ví → 5 · 10 · 30 → Đăng ký luật → Confirm | Con người đặt luật trên chain: tối đa năm đô mỗi phiên, mười đô mỗi ngày, chỉ mua bên bán có điểm uy tín từ ba mươi. Agent không tự nới được. | $5/phiên · $10/ngày · điểm ≥ 30 |
+| 00:30–00:42 | 3 · Terminal 2 + trang duyệt | `scripts/demo-buyer.ps1` → mở link → Sign | Agent xin mở một phiên một đô. Tôi duyệt đúng một lần; USDC vào ký quỹ trên Escrow. | 1 lần duyệt · $1 ký quỹ |
+| 00:42–01:02 | 4 · Dashboard Theo dõi phiên (dán session ID) | 15 request tự chạy (tua nhanh) | Mỗi request một cent, ký Voucher off-chain. Verifier kiểm giá với Chainlink và ký Receipt: mười lăm lượt PASS, không tốn giao dịch nào. | PASS 1 → 15 · $0,01/request |
+| 01:02–01:27 | 5 · Dashboard (FAIL, CLOSING); cắt đoạn chờ Keeper | Tự động: `Seller fault enabled…` | Để mô phỏng, bên bán cố tình báo giá sai hai mươi phần trăm. Kiểm định không đạt nên không trả tiền; ba lỗi liên tiếp, phiên tự đóng. | FAIL ×3 · ORACLE_DEVIATION · $0 |
+| 01:27–01:45 | 6 · Terminal (dòng tiền) → Snowtrace (Settled) → Dashboard điểm uy tín | Bấm "Xem giao dịch ↗" | Bên bán nhận 0,14925 USDC, người mua được hoàn 0,80, phí 0,05075 — đúng một đô. Điểm uy tín ERC-8004 được ghi on-chain. | Seller 0,14925 · Hoàn 0,80 · Phí 0,05075 |
+| 01:45–02:00 | 7 · Terminal 2 | Tự động: `Policy rejected …` | Agent bị lừa xin phiên hai mươi đô: chặn. Mua từ bên bán điểm thấp: chặn. Không đồng nào bị khóa. | OverPerSession · BadScore |
+| 02:00–02:20 | 8a–8c · Terminal mới (người lạ), tua nhanh | `git clone https://github.com/cukco/agentP_demo.git nguoi-la` → `cd nguoi-la` → `pnpm install --frozen-lockfile` → `pnpm agentpay:build` → `pnpm agentpay:wallet` → faucet.circle.com (Fuji) → `pnpm agentpay:check` | Giờ tôi là một developer bất kỳ. Tải AgentPay từ GitHub, một lệnh tạo ví agent, nạp USDC test từ faucet — không cần khóa hay cấu hình của nhóm. | github.com/cukco/agentP_demo · 5 phút cài đặt |
+| 02:20–02:50 | 8d · Claude Code trong `nguoi-la` | `claude mcp add agentpay -- node <đường dẫn agentpay:wallet in ra>` → `claude` → *"Dùng agentpay mua giá AVAX từ https://agentpay-seller.fly.dev/v1/price/AVAX và cho tôi xem receipt"* → Yes | Và Claude tự trả tiền cho API qua AgentPay: mở phiên, trả một cent, nhận Receipt PASS — chỉ trả khi dữ liệu đạt kiểm định. Cursor, Gemini hay Copilot cấu hình tương tự. | AI thật · MCP · PASS $0,01 |
+| 02:50–03:00 | 9 · Slide kết | Slide kinh tế/lộ trình | Mười tám request chỉ cần ba giao dịch, khoảng 0,66 triệu gas. Mã nguồn và hướng dẫn MCP ở github.com/cukco/agentP_demo. | 18 request · 3 giao dịch · ~0,66M gas · github.com/cukco/agentP_demo |
+
+**Màn 8e (tùy chọn, nếu đủ thời lượng hoặc cho video phụ):** nạp ~0,05 AVAX cho ví agent, import `~/.agentpay/agent-wallet.key` vào MetaMask, chạy `scripts/demo-dashboard.ps1` trong `nguoi-la`, đăng ký luật 5 · 10 · 30, rồi hỏi Claude *"Mua từ https://agentpay-low-seller.fly.dev/v1/price/AVAX"* → `rule: BadScore`. Ví chưa đăng ký chỉ có luật mặc định 20 USDC/phiên nên không có BadScore.
 
 ## Quy tắc dựng
 
@@ -43,6 +50,6 @@ powershell -ExecutionPolicy Bypass -File scripts/demo-buyer.ps1          # Termi
   buyer=1000000-150000-sessionFee; totalFee=sessionFee+sellerFee (USDC base units).
 - Gắn hash thật của giao dịch mở và finalize; link explorer phải đúng mạng.
 - Nếu dùng Anvil fork, ghi rõ “Anvil fork Fuji”. Nếu dùng mock registries/token, ghi rõ “Anvil local — mock token/registries”, không gọi là Fuji thật.
-- Gas: dùng số đo Fuji 19/11 (656k/phiên: mở 302k, đóng 150k, chốt 204k). 617k ở §9.3 là gas thực thi; Fuji tính tối thiểu một nửa gas limit nên đóng phiên bị tính 150k.
+- Gas: nói "khoảng 0,66 triệu gas" (đo Fuji 19/11: 656k và 669k ở hai lượt; mở ~302k, đóng 150k, chốt ~204k). 617k ở §9.3 là gas thực thi; Fuji tính tối thiểu một nửa gas limit nên đóng phiên bị tính 150k.
 - Các số tiền và gas là ví dụ/số đo đã ghi trong tài liệu, không phải bằng chứng lượt demo chưa quay.
 - Có phụ đề VI/EN trong `demo/subtitles.vi.srt` và `demo/subtitles.en.srt`; chỉnh timing theo take cuối.

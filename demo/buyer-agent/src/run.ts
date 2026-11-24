@@ -24,6 +24,8 @@ export async function runPaidDemo(deps: {
   setFault: (on: boolean) => Promise<void>;
   waitForSettlement: (sessionId: string) => Promise<void>;
   referencePrice?: () => number | undefined;
+  /** Called right before request 1, e.g. to open the Verifier's mainnet oracle connections. */
+  warmUp?: () => Promise<void>;
   log: (text: string) => void;
 }): Promise<string> {
   const { buyer, sellerUrl, calls, setFault, log } = deps;
@@ -31,27 +33,39 @@ export async function runPaidDemo(deps: {
   await setFault(false);
   const sessionId = await buyer.openSession(sellerUrl, { cap: ONE_USDC, expirySec: 3600 });
   log(`Opened session ${sessionId} with a 1 USDC cap`);
+  await deps.warmUp?.().catch(() => {});
   let faulted = false;
+  let seq = 0;
   try {
-    for (let seq = 1; seq <= calls; seq++) {
-      if (seq === 16) {
+    for (let call = 1; call <= calls; call++) {
+      if (call === 16) {
         faulted = true;
         await setFault(true);
         log("Seller fault enabled: quote is now 20% above Chainlink");
       }
-      try {
-        const { receipt, response } = await buyer.fetchWithReceipt(sellerUrl, undefined, ONE_USDC);
-        if (!receipt || receipt.sessionId !== sessionId || receipt.seq !== seq || receipt.outcome !== Outcome.PASS ||
-            receipt.reasonCode !== ReasonCode.PASS || seq > 15) throw new Error(`Unexpected Receipt at request ${seq}`);
-        const price = (await response.json() as PriceResponse).price;
-        const reference = deps.referencePrice?.();
-        log(`#${seq} PASS · AVAX/USD ${price}${reference === undefined ? "" : ` · Chainlink ${reference}`} · ${formatUnits(BigInt(receipt.amount), 6)} USDC`);
-      } catch (error) {
-        if (!(error instanceof BuyerReceiptError)) throw error;
-        const receipt = error.receipt.message;
-        if (seq <= 15 || receipt.sessionId !== sessionId || receipt.seq !== seq || receipt.outcome !== Outcome.FAIL ||
-            receipt.reasonCode !== ReasonCode.CHECK_ORACLE_DEVIATION || BigInt(receipt.amount) !== 0n) throw error;
-        log(`#${seq} FAIL · ORACLE_DEVIATION · 0 USDC`);
+      for (let attempt = 0; ; attempt++) {
+        seq++;
+        try {
+          const { receipt, response } = await buyer.fetchWithReceipt(sellerUrl, undefined, ONE_USDC);
+          if (!receipt || receipt.sessionId !== sessionId || receipt.seq !== seq || receipt.outcome !== Outcome.PASS ||
+              receipt.reasonCode !== ReasonCode.PASS || call > 15) throw new Error(`Unexpected Receipt at request ${seq}`);
+          const price = (await response.json() as PriceResponse).price;
+          const reference = deps.referencePrice?.();
+          log(`#${call} PASS · AVAX/USD ${price}${reference === undefined ? "" : ` · Chainlink ${reference}`} · ${formatUnits(BigInt(receipt.amount), 6)} USDC`);
+          break;
+        } catch (error) {
+          if (!(error instanceof BuyerReceiptError)) throw error;
+          const receipt = error.receipt.message;
+          if (receipt.sessionId !== sessionId || receipt.seq !== seq || BigInt(receipt.amount) !== 0n) throw error;
+          // The Verifier could not read Chainlink in time: INCONCLUSIVE is never charged, so ask again.
+          if (receipt.outcome === Outcome.INCONCLUSIVE && receipt.reasonCode === ReasonCode.ORACLE_UNAVAILABLE && attempt < 3) {
+            log(`#${call} INCONCLUSIVE · Chainlink chậm · 0 USDC · thử lại`);
+            continue;
+          }
+          if (call <= 15 || receipt.outcome !== Outcome.FAIL || receipt.reasonCode !== ReasonCode.CHECK_ORACLE_DEVIATION) throw error;
+          log(`#${call} FAIL · ORACLE_DEVIATION · 0 USDC`);
+          break;
+        }
       }
     }
   } finally {

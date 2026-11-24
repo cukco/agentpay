@@ -15,7 +15,8 @@
     "clean": "rm -rf dist",
     "mcp": "node dist/mcp.js",
     "wallet": "node dist/wallet.js",
-    "check:agent": "node dist/check.js"
+    "check:agent": "node dist/check.js",
+    "rules": "node dist/rules.js"
   },
   "dependencies": {
     "@agentpay-demo/seller-avax-price": "workspace:*",

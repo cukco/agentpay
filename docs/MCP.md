@@ -78,7 +78,34 @@ Chúng tôi đã chạy thật với Claude Code trên Fuji. Các ứng dụng k
 3. *"Mở phiên agentpay hạn mức 20 USDC."* → bị chặn: agent chỉ được mở tối đa 1 USDC/phiên.
 4. *"Đóng phiên agentpay đang mở và cho tôi session ID."* → khoảng 1 phút sau Keeper chốt: Seller nhận tiền các lượt PASS, phần dư (trừ phí 0,05 USDC) hoàn về ví.
 
-**Muốn con người đặt luật cho agent** (như video: 5 USDC/phiên, 10 USDC/ngày, chỉ mua Seller có điểm uy tín ≥ 30): đăng ký luật cho ví agent bằng Dashboard (`packages/agentpay-dashboard`, cần ~0,05 AVAX). Khi đã có luật, *"Mua giá AVAX từ https://agentpay-low-seller.fly.dev/v1/price/AVAX"* sẽ bị Escrow chặn với `rule: BadScore`. Ví chưa đăng ký dùng luật mặc định của Escrow: tối đa 20 USDC/phiên.
+## 4. Con người đặt luật cho agent
+
+Ví agent mới chưa có luật: Escrow chỉ áp luật mặc định tối đa 20 USDC/phiên, chưa kiểm điểm uy tín bên bán. Bạn (chủ ví) nên đặt luật để agent **không tiêu quá tay và chỉ mua bên bán uy tín** — luật nằm trên chain, agent không tự nới được, kể cả khi bị prompt injection.
+
+**Cách 1 — một lệnh trong terminal (không cần MetaMask).** Nạp ~0,01 AVAX cho ví agent ([faucet Fuji](https://build.avax.network/console/primary-network/faucet)) để trả gas giao dịch đăng ký, rồi:
+
+```bash
+pnpm agentpay:rules -- --admin 0xVÍ_CỦA_BẠN --per-session 5 --daily 10 --min-score 30
+pnpm agentpay:rules        # xem luật hiện tại
+```
+
+- `--admin`: ví của bạn (MetaMask), **khác ví agent**. Chỉ ví admin được sửa luật về sau.
+- `--per-session`: tối đa USDC mỗi phiên (≤ 20) · `--daily`: tối đa USDC mỗi 24 giờ · `--min-score`: điểm uy tín tối thiểu của bên bán (0–100).
+
+**Cách 2 — Dashboard (MetaMask).** Import khóa ví agent (`~/.agentpay/agent-wallet.key`) vào MetaMask, mạng Avalanche Fuji (chain ID 43113, RPC `https://avalanche-fuji-c-chain-rpc.publicnode.com`), rồi:
+
+```bash
+pnpm agentpay:dashboard    # mở http://127.0.0.1:5173
+```
+
+Tab **Luật người mua** → Kết nối ví (ví agent) → nhập hạn phiên, hạn ngày, điểm tối thiểu, ví admin → **Đăng ký luật** → xác nhận MetaMask.
+
+**Sửa luật về sau** (luôn trên Dashboard, kết nối bằng **ví admin**, nhập địa chỉ ví agent vào ô "Ví người mua" → Xem luật):
+- **Siết luật** (giảm hạn mức, tăng điểm): có hiệu lực ngay.
+- **Nới luật**: đề xuất, áp dụng sau 24 giờ (có thể hủy trong lúc chờ).
+- **Dừng người mua**: chặn mở phiên mới ngay lập tức. Tab **Theo dõi phiên**: xem từng request PASS/FAIL, số dư, điểm uy tín.
+
+Thử lại sau khi có luật: *"Mua giá AVAX từ https://agentpay-low-seller.fly.dev/v1/price/AVAX"* → bên bán này có điểm uy tín 0, Claude nhận `Blocked by on-chain buyer rules · rule: BadScore` và không mất đồng nào.
 
 ## Lưu ý
 
