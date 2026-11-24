@@ -126,7 +126,7 @@ export function Site() {
         <div className="wrap hero-in">
           <div className="hero-copy">
             <h1>Autopay for AI agents.<br /><span className="red">Guarded on-chain.</span></h1>
-            <p className="lead">AgentPay là lớp thanh toán an toàn cho AI agent trên x402: khóa USDC một lần cho cả phiên, kiểm định từng kết quả, chỉ trả cho request PASS — và luôn nằm trong luật chi tiêu do con người đặt trên chain.</p>
+            <p className="lead">Khi AI agent gọi API trả phí qua x402, tiền đi ngay, kể cả khi kết quả sai. AgentPay giữ tiền trong một phiên ký quỹ, kiểm từng kết quả rồi mới trả. Hạn mức do bạn đặt trên chain, agent không tự sửa được.</p>
             <div className="cta">
               <a className="btn btn-red btn-lg" href={APP}>Xem trực tiếp trên Fuji →</a>
               <a className="btn btn-ghost btn-lg" href="#bat-dau">Cài cho AI của bạn</a>
@@ -139,71 +139,71 @@ export function Site() {
           <div><strong><Count value={live?.sessions} /></strong><span>phiên đã chạy trên Fuji</span></div>
           <div><strong><Count value={live?.requests} /></strong><span>request đã kiểm định</span></div>
           <div><strong><Count value={passRate} decimals={1} suffix="%" /></strong><span>tỷ lệ PASS</span></div>
-          <div><strong>93%</strong><span>ít gas hơn ký quỹ từng lệnh</span></div>
+          <div><strong>93%</strong><span>ít gas hơn so với trả từng lệnh</span></div>
         </div>
       </section>
 
-      <Section id="van-de" eyebrow="01 · Vấn đề" title={<>AI agent đang cầm ví.<br />Nhưng chẳng ai bảo vệ nó.</>}
-        intro="Với x402, AI agent có thể tự trả tiền cho API theo từng lần gọi. Tiện — nhưng mở ra ba rủi ro mà ví thông thường không chặn được.">
+      <Section id="van-de" eyebrow="01 · Vấn đề" title={<>Cho AI cầm ví thì<br />lo nhất là chuyện gì?</>}
+        intro="x402 cho phép agent tự trả tiền mỗi lần gọi API. Dùng thì tiện, nhưng có ba chỗ mà một ví bình thường không xử lý được.">
         <div className="cards3">
           {[
-            ["Trả tiền trước, nhận rác sau", "Agent trả ngay khi gọi API. Dữ liệu sai, chậm hay bịa đặt thì tiền vẫn mất, không có cơ chế đòi lại."],
-            ["Prompt injection rút cạn ví", "Một câu lệnh độc hại giấu trong trang web có thể khiến agent chi vượt mức. Agent giữ khóa thì agent tự nới được mọi giới hạn."],
-            ["Mỗi request một giao dịch", "Trả từng lệnh on-chain tốn gas hơn cả giá dữ liệu. Không ai biết bên bán nào đáng tin trước khi trả tiền."],
+            ["Trả rồi mới biết dữ liệu sai", "Agent trả ngay lúc gọi. API có trả về giá sai hay dữ liệu bịa thì tiền cũng đã đi rồi, không đòi lại được."],
+            ["Bị dụ tiêu quá tay", "Một đoạn chữ giấu trong trang web có thể bảo agent chi thêm. Nếu giới hạn chi tiêu nằm ngay trong agent thì agent sửa được luôn cả giới hạn."],
+            ["Phí gas đắt hơn món hàng", "Mỗi lần gọi là một giao dịch on-chain, có khi tiền gas còn cao hơn tiền dữ liệu. Mà agent cũng chẳng biết bên bán nào đáng tin."],
           ].map(([h, p], i) => <article key={h} className="card reveal" style={{ transitionDelay: `${i * 90}ms` }}><span className="num">0{i + 1}</span><h3>{h}</h3><p>{p}</p></article>)}
         </div>
       </Section>
 
-      <Section id="cach-hoat-dong" eyebrow="02 · Cách hoạt động" title={<>Một phiên. Ba giao dịch.<br />Hàng chục request được kiểm định.</>}>
+      <Section id="cach-hoat-dong" eyebrow="02 · Cách hoạt động" title={<>Mở một phiên,<br />gọi bao nhiêu lần cũng được</>}>
         <ol className="steps">
           {[
-            ["Mở phiên", "Agent khóa USDC vào Escrow (EIP-3009). Escrow kiểm luật người mua và điểm uy tín bên bán trước khi nhận tiền.", "1 giao dịch"],
-            ["Gọi API", "Mỗi request agent ký một Voucher EIP-712 off-chain. Không tốn gas, không chờ block.", "off-chain"],
-            ["Kiểm định", "Verifier kiểm từng phản hồi theo Spec (ví dụ so giá với Chainlink) và ký Receipt PASS / FAIL.", "< 800 ms"],
-            ["Chốt tiền", "Keeper đóng phiên: bên bán nhận tiền các lượt PASS, phần dư hoàn về ví, feedback ERC-8004 ghi on-chain.", "2 giao dịch"],
+            ["Mở phiên", "Agent khóa một khoản USDC vào Escrow. Trước khi nhận tiền, Escrow xem luật bạn đặt và điểm uy tín của bên bán.", "1 giao dịch"],
+            ["Gọi API", "Mỗi lần gọi, agent ký một Voucher ngay trên máy. Không mất gas, không phải chờ block.", "off-chain"],
+            ["Kiểm định", "Verifier kiểm từng phản hồi, ví dụ so giá với Chainlink, rồi ký Receipt PASS hoặc FAIL.", "< 800 ms"],
+            ["Chốt tiền", "Đóng phiên xong, Keeper trả tiền các lượt PASS cho bên bán, hoàn phần còn lại về ví và ghi điểm uy tín lên chain.", "2 giao dịch"],
           ].map(([h, p, tag], i) => <li key={h} className="step reveal" style={{ transitionDelay: `${i * 90}ms` }}>
             <span className="step-n">{String(i + 1).padStart(2, "0")}</span><h3>{h}</h3><p>{p}</p><em>{tag}</em>
           </li>)}
         </ol>
       </Section>
 
-      <Section id="tinh-nang" eyebrow="03 · Tính năng" title={<>Con người đặt luật.<br />Agent không thể vượt.</>}>
+      <Section id="tinh-nang" eyebrow="03 · Tính năng" title={<>Bạn đặt luật,<br />agent làm theo</>}>
         <div className="bento">
           <article className="tile tile-big reveal">
             <h3>Luật chi tiêu on-chain</h3>
-            <p>Hạn mức mỗi phiên, hạn mức mỗi ngày, điểm uy tín tối thiểu, danh sách bên bán và nút dừng khẩn cấp. Siết luật có hiệu lực ngay; nới luật phải chờ 24 giờ — đủ để con người phát hiện và hủy.</p>
+            <p>Bạn chọn mỗi phiên tối đa bao nhiêu, mỗi ngày bao nhiêu, và chỉ mua của bên bán từ bao nhiêu điểm trở lên. Siết lại thì có hiệu lực ngay. Nới ra thì phải đợi 24 giờ, nên lỡ có ai lén nới, bạn vẫn kịp hủy.</p>
             <div className="rules">
               <div><span>Mỗi phiên</span><b>≤ 5 USDC</b></div><div><span>Mỗi ngày</span><b>≤ 10 USDC</b></div>
               <div><span>Điểm bên bán</span><b>≥ 30</b></div><div><span>Nới luật</span><b>chờ 24h</b></div>
             </div>
           </article>
-          <article className="tile reveal"><h3>Không đạt thì không trả</h3><p>FAIL và INCONCLUSIVE đều 0 đồng. Receipt được ký và gom vào Merkle root trên chain để ai cũng kiểm lại được.</p></article>
-          <article className="tile reveal"><h3>Uy tín ERC-8004</h3><p>Mỗi phiên ghi feedback on-chain. Scorer chấm 0–100; bên bán dưới ngưỡng bị Escrow chặn trước khi mất đồng nào.</p></article>
-          <article className="tile reveal"><h3>Mọi AI đều dùng được</h3><p>MCP server cho Claude, Cursor, VS Code Copilot, Gemini CLI, Codex CLI. Cài trong 5 phút, 3 lệnh.</p></article>
-          <article className="tile reveal"><h3>Có tranh chấp, có phân xử</h3><p>Cửa sổ khiếu nại, bond chống spam và bằng chứng gian lận (equivocation) on-chain cho cả người mua lẫn bên bán.</p></article>
+          <article className="tile reveal"><h3>Không đạt thì không trả</h3><p>Lượt FAIL hay INCONCLUSIVE đều không mất tiền. Các Receipt được gom vào một Merkle root trên chain, ai muốn kiểm lại cũng được.</p></article>
+          <article className="tile reveal"><h3>Uy tín ERC-8004</h3><p>Sau mỗi phiên, kết quả được ghi lên chain. Bên bán thấp hơn điểm bạn đặt thì Escrow từ chối luôn, agent chưa kịp mất đồng nào.</p></article>
+          <article className="tile reveal"><h3>Dùng với AI bạn đang có</h3><p>Có sẵn MCP server cho Claude, Cursor, Copilot, Gemini CLI và Codex CLI. Cài mất chừng 5 phút.</p></article>
+          <article className="tile reveal"><h3>Có chỗ để khiếu nại</h3><p>Cả hai bên đều khiếu nại được trong một khoảng thời gian, có đặt cọc để tránh spam. Ai ký hai kết quả khác nhau cho cùng một lượt sẽ bị bắt lỗi ngay trên chain.</p></article>
         </div>
       </Section>
 
-      <Section id="so-sanh" eyebrow="04 · So sánh" title="x402 thường và AgentPay">
+      <Section id="so-sanh" eyebrow="04 · So sánh" title="So với x402 thông thường">
         <div className="compare reveal" role="table">
           <div className="row head" role="row"><span role="columnheader" /><span role="columnheader">x402 thường</span><span role="columnheader" className="red">AgentPay</span></div>
           {[
-            ["Khi nào trả tiền", "Trước khi biết kết quả", "Chỉ khi PASS kiểm định"],
-            ["18 request cần", "18 giao dịch", "3 giao dịch (~93% ít gas)"],
-            ["Giới hạn chi tiêu", "Không có", "Hạn phiên, hạn ngày, nút dừng"],
-            ["Bị prompt injection", "Agent chi tùy ý", "Bị chặn on-chain"],
-            ["Bên bán đáng tin?", "Không biết", "Điểm uy tín ERC-8004"],
+            ["Khi nào trả tiền", "Trước khi biết kết quả", "Chỉ khi kết quả đạt"],
+            ["Gọi 18 lần", "18 giao dịch", "3 giao dịch, ít hơn khoảng 93% gas"],
+            ["Giới hạn chi tiêu", "Không có", "Theo phiên, theo ngày, có nút dừng"],
+            ["Khi bị prompt injection", "Agent muốn chi bao nhiêu cũng được", "Escrow chặn lại"],
+            ["Bên bán có đáng tin không", "Không biết", "Có điểm uy tín ERC-8004"],
           ].map(([k, a, b]) => <div className="row" role="row" key={k}><span role="cell">{k}</span><span role="cell" className="no">{a}</span><span role="cell" className="yes">{b}</span></div>)}
         </div>
       </Section>
 
-      <Section id="so-lieu" eyebrow="05 · Đã chạy thật" title={<>Không phải slide.<br />Đang chạy trên Avalanche Fuji.</>}>
+      <Section id="so-lieu" eyebrow="05 · Đã chạy thật" title={<>Đang chạy thật<br />trên Avalanche Fuji</>}>
         <div className="metrics">
           {[
-            [<Count key="a" value={410} />, "test hợp đồng", "Coverage 99,5–100%, fuzz 10.000 lần"],
-            [<span key="b">673 ms</span>, "Verifier p95", "Mục tiêu < 800 ms, đo trên Fly"],
-            [<Count key="c" value={live?.transactions} />, "giao dịch on-chain", "cho toàn bộ phiên demo đến nay"],
-            [<span key="d">$0,05</span>, "phí mỗi phiên", "Cộng 0,5% phần bên bán nhận, không tính theo số request"],
+            [<Count key="a" value={410} />, "test hợp đồng", "Phủ 99,5–100% code, test fuzz chạy 10.000 lần"],
+            [<span key="b">673 ms</span>, "Verifier p95", "Đo trên máy chủ thật, mục tiêu dưới 800 ms"],
+            [<Count key="c" value={live?.transactions} />, "giao dịch on-chain", "từ lúc bắt đầu chạy demo tới giờ"],
+            [<span key="d">$0,05</span>, "phí mỗi phiên", "Cộng 0,5% số tiền bên bán nhận, gọi nhiều hay ít cũng vậy"],
           ].map(([v, h, p], i) => <div key={i} className="metric reveal"><strong>{v}</strong><h3>{h}</h3><p>{p}</p></div>)}
         </div>
         <div className="live-cta reveal">
@@ -212,14 +212,14 @@ export function Site() {
         </div>
       </Section>
 
-      <Section id="bat-dau" eyebrow="06 · Bắt đầu" title="Cho AI của bạn một chiếc ví có luật"
-        intro="Không cần chạy dịch vụ nào: Seller, Verifier, Facilitator, Scorer và Keeper đã chạy sẵn. Chỉ cần ví test có 1 USDC Fuji.">
+      <Section id="bat-dau" eyebrow="06 · Bắt đầu" title="Thử với AI của bạn"
+        intro="Các dịch vụ phía sau đều đang chạy sẵn. Bạn chỉ cần một ví test có 1 USDC trên Fuji.">
         <div className="start">
           <pre className="code reveal"><span className="c"># 1. Cài (khoảng 5 phút)</span>{"\n"}git clone {REPO}.git agentpay{"\n"}cd agentpay && pnpm install && pnpm agentpay:build{"\n"}pnpm agentpay:wallet   <span className="c"># tạo ví agent, in cấu hình MCP</span>{"\n\n"}<span className="c"># 2. Nối vào Claude Code (hoặc Cursor, Copilot, Gemini…)</span>{"\n"}claude mcp add agentpay -- node /…/dist/mcp.js{"\n\n"}<span className="c"># 3. Đặt luật cho agent</span>{"\n"}pnpm agentpay:rules -- --admin 0xVÍ_CỦA_BẠN --per-session 5</pre>
           <div className="start-side reveal">
-            <h3>Rồi chỉ cần nói với AI:</h3>
+            <h3>Cài xong thì nhắn cho AI:</h3>
             <blockquote>“Dùng agentpay mua giá AVAX 3 lần, tính trung bình và tổng tiền đã trả.”</blockquote>
-            <p>Mỗi lần một Receipt PASS, 0,01 USDC, giá đã được kiểm lại với Chainlink.</p>
+            <p>Mỗi lần gọi tốn 0,01 USDC, và giá nào cũng được so với Chainlink trước khi tính tiền.</p>
             <a className="btn btn-ghost" href={`${REPO}/blob/main/docs/MCP.md`} target="_blank" rel="noreferrer">Hướng dẫn đầy đủ ↗</a>
           </div>
         </div>
@@ -230,7 +230,7 @@ export function Site() {
     <footer className="foot">
       <div className="wrap foot-in">
         <a href="#" className="logo"><Mark size={20} /><span>AgentPay</span></a>
-        <span>Testnet demo · không dùng tiền thật · MIT, dựa trên PayCrow</span>
+        <span>Bản demo trên testnet, không dùng tiền thật. Mã nguồn MIT, phát triển từ PayCrow.</span>
         <div><a href={APP}>Dashboard</a><a href={REPO} target="_blank" rel="noreferrer">GitHub</a><a href={`https://testnet.snowtrace.io/address/${ESCROW}`} target="_blank" rel="noreferrer">Snowtrace</a></div>
       </div>
     </footer>
