@@ -1,31 +1,39 @@
 1
-00:00:00,000 --> 00:00:20,000
-Agent mua API tự động, nhưng dữ liệu sai vẫn có thể làm mất tiền. AgentPay ký quỹ theo phiên và kiểm định từng kết quả.
+00:00:00,000 --> 00:00:15,000
+AI agent đã tự mua được API, nhưng dữ liệu sai vẫn bị trả tiền, còn ký quỹ từng request thì quá tốn giao dịch.
 
 2
-00:00:20,000 --> 00:00:40,000
-Đặt luật cho ví EOA: năm đô mỗi phiên, mười đô mỗi ngày, điểm tối thiểu ba mươi.
+00:00:15,000 --> 00:00:30,000
+Con người đặt luật trên chain: năm đô mỗi phiên, mười đô mỗi ngày, điểm uy tín tối thiểu ba mươi.
 
 3
-00:00:40,000 --> 00:01:00,000
-Duyệt một phiên một đô. Agent chỉ giữ khóa Voucher tạm; Facilitator khóa USDC vào Escrow.
+00:00:30,000 --> 00:00:42,000
+Duyệt một lần cho phiên một đô. USDC vào ký quỹ trên Escrow.
 
 4
-00:01:00,000 --> 00:01:40,000
-Mười lăm request đạt kiểm định. Mỗi request một cent, ký Voucher off-chain và nhận Receipt có chữ ký.
+00:00:42,000 --> 00:01:02,000
+Mỗi request một cent, ký Voucher off-chain. Verifier kiểm giá với Chainlink: mười lăm lượt PASS.
 
 5
-00:01:40,000 --> 00:02:10,000
-Giá lệch hai mươi phần trăm. Ba FAIL liên tiếp đóng phiên; Keeper chốt sau cửa sổ khiếu nại.
+00:01:02,000 --> 00:01:27,000
+Bên bán cố tình báo giá lệch hai mươi phần trăm: FAIL, không trả tiền. Ba lỗi liên tiếp, phiên tự đóng.
 
 6
-00:02:10,000 --> 00:02:30,000
-Ví dụ phí phiên năm cent: seller nhận 0,14925; buyer nhận lại 0,80; tổng phí 0,05075 USDC.
+00:01:27,000 --> 00:01:45,000
+Bên bán nhận 0,14925, người mua được hoàn 0,80, phí 0,05075 USDC. Điểm uy tín ERC-8004 được ghi on-chain.
 
 7
-00:02:30,000 --> 00:02:50,000
-Yêu cầu vượt hạn mức hoặc bên bán điểm thấp bị từ chối. Không mở phiên, không khóa USDC.
+00:01:45,000 --> 00:02:00,000
+Xin phiên hai mươi đô: bị chặn. Bên bán điểm thấp: bị chặn. Không đồng nào bị khóa.
 
 8
+00:02:00,000 --> 00:02:20,000
+Một developer bất kỳ: tải repo, một lệnh tạo ví agent, nạp USDC test — không cần khóa của nhóm.
+
+9
+00:02:20,000 --> 00:02:50,000
+Claude tự trả tiền qua AgentPay MCP và nhận Receipt PASS. Cursor, Gemini, Copilot cấu hình tương tự.
+
+10
 00:02:50,000 --> 00:03:00,000
-Thanh toán theo phiên với bằng chứng kiểm định. Số đo nhóm: khoảng 617 nghìn gas mỗi phiên.
+18 request, 3 giao dịch, khoảng 0,66 triệu gas. github.com/cukco/agentP_demo

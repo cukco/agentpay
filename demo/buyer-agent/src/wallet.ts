@@ -24,4 +24,5 @@ console.log(`
 3) Nối vào AI (xem docs/MCP.md cho Cursor, VS Code, Gemini CLI, Codex):
    claude mcp add agentpay -- node ${server}
    JSON chung:  { "mcpServers": { "agentpay": { "command": "node", "args": ["${server}"] } } }
-4) Hỏi AI:  Dùng agentpay mua giá AVAX từ ${PUBLIC_DEFAULTS.SELLER_URL}`);
+4) Hỏi AI:  Dùng agentpay mua giá AVAX từ ${PUBLIC_DEFAULTS.SELLER_URL}
+5) Đặt luật chi tiêu (khuyên dùng):  pnpm agentpay:rules -- --admin <ví của bạn> --per-session 5 --daily 10 --min-score 30`);

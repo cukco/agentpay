@@ -8,7 +8,7 @@ Build contract và các package một lần từ gốc repo. `pnpm --filter @age
 
 Chuẩn bị trước luật Buyer, ví `buyer-main` trên Fuji, ví auto có AVAX và USDC, cùng Verifier đã active. Với ngưỡng mặc định `minScore = 30`, Seller đạt từ 30 điểm qua điều kiện điểm. Dùng Seller dưới 30 điểm cho ca `BadScore`. Với màn 1, D thực hiện `registerBuyer` trên dashboard theo §14.5. Phiên demo dùng cap 1 USDC, giá 0,01 USDC/request và cửa sổ khiếu nại 30 giây.
 
-Theo bàn giao của A, agent 306 đạt 45 điểm trong lần chạy Fuji ngày 19/11/2026. Khi chuẩn bị demo, dùng điểm hiện tại để chọn Seller. [Bàn giao Fuji của A](../KeHoach/A_Gui_C_2026-11-19.md)
+Agent 306 có khoảng 45–51 điểm trên Fuji (tháng 11/2026). Khi chạy demo, dùng điểm hiện tại từ Scorer để chọn Seller.
 
 ## Hai lệnh chạy
 

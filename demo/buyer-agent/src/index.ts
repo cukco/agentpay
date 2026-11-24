@@ -74,7 +74,10 @@ async function main() {
     const buyer = createAgentPayBuyer({ ...options, ...credentials });
     const fromBlock = await publicClient.getBlockNumber({ cacheTime: 0 });
     await runPaidDemo({ buyer, sellerUrl, calls: Number(calls), setFault: faultSwitch(sellerUrl, sellerFaultToken),
-      log: console.log, referencePrice: () => reference, async waitForSettlement(id) {
+      log: console.log, referencePrice: () => reference,
+      // Verifier /health reads mainnet, so the first oracle check reuses a warm connection (cold TLS > 400 ms budget).
+      async warmUp() { await fetch(`${endpoint}/health`, { signal: AbortSignal.timeout(5000) }).then(r => r.body?.cancel()); },
+      async waitForSettlement(id) {
         const sessionId = BigInt(id);
         const deadline = clock() + 120;
         let state: number = SessionState.OPEN;
