@@ -4,7 +4,7 @@
 // agent must not be able to print or copy it. The MCP server reads the file itself and keeps working.
 // Read/Edit/Grep are blocked separately by the `Read(~/.agentpay/**)` deny rules in settings.json.
 const KEY_REFS = [
-  /\.agentpay[\\/"'\s]|\.agentpay$/i,      // the key directory
+  /\.agentpay(?![\w-])/i,                  // the key directory, whatever follows it (/ \ ; ) | quote, end)
   /agent-wallet\.key/i,                    // the key file name
   /AGENTPAY_(AGENT_KEY|KEYSTORE)/i,        // env vars that carry the key or its keystore
   /BUYER_AUTO_PRIVATE_KEY/i,               // fallback agent key in the team .env

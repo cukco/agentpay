@@ -69,7 +69,7 @@ Foundry ở `~/.foundry/bin` (thêm vào PATH trong bash: `export PATH="$HOME/.f
 | BuyerRules (library) | `0x6197A1f111E74E85D167320372c8F9bD40636b6c` |
 | USDC Circle (domain EIP-712 `"USD Coin"` / `"2"`, 6 decimals) | `0x5425890298aed601595a70AB815c96711a31Bc65` |
 | ERC-8004 Identity / Reputation | `0x8004A818BFB912233c491871b3d84c89A494BD9e` / `0x8004B663056A597Dffe9eCcC1965A193B7388713` |
-| Agent bên bán demo | agentId **306** (`agentWallet` = ví `seller`), `https://agentpay-seller.fly.dev/v1/price/AVAX`, 45 điểm |
+| Agent bên bán demo | agentId **306** (`agentWallet` = ví `seller`), `https://agentpay-seller.fly.dev/v1/price/AVAX`, 51 điểm (5 tham chiếu + lịch sử thật của v1 và v2) |
 | Seller điểm thấp (màn `BadScore`) | agentId **337** (ví `LOW_SELLER`), `https://agentpay-low-seller.fly.dev/v1/price/AVAX`, 0 điểm |
 | Escrow v1 (bỏ, 37 phiên đã chốt; Scorer + Dashboard vẫn đọc lịch sử qua `legacyEscrows`) | `0xEbBE6E2cCE97a6C2Cb93563936b5846481C942ac` (block 61271878) |
 | Bản Escrow cũ hơn (bỏ) | `0xB382…f5aE` |
@@ -95,7 +95,8 @@ Foundry ở `~/.foundry/bin` (thêm vào PATH trong bash: `export PATH="$HOME/.f
 - Git Bash đổi đường dẫn `/data`, `origin/build:.env` → `MSYS_NO_PATHCONV=1`.
 - Windows: xóa thư mục sâu (worktree có `node_modules`) phải dùng `Remove-Item -LiteralPath "\\?\<path>"`. File tạm để trong scratchpad, không dùng `/tmp`.
 
-## Trạng thái (2026-11-19) và việc tiếp theo
+## Trạng thái (cập nhật 2026-11-24) và việc tiếp theo
+- ✅ 2026-11-24: Escrow v2 (PR #73) trên Fuji + 6 app Fly; E2E Fuji xanh trên v2; website `https://agentpay-dashboard.fly.dev` (`/` giới thiệu, `/app` Dashboard); `pnpm demo:check` (preflight trước demo) và `pnpm agentpay:audit` (kiểm toán phiên từ dữ liệu công khai, PR #74). Chỉ làm trên repo private, không đồng bộ `agentP_demo`.
 - ✅ Code cả nhóm đã ở `build`: PR #60 (C SDK/demo, B runtime, D dashboard/E2E/demo, A Fly) và PR #66 (sửa Buyer open/close + nguồn Base của C, Scorer cache phiên, RPC `rank`, E2E Fuji, đo độ trễ). Tag **`v0.1.0-demo`** = `e2e1a7b`.
 - ✅ Fly (vùng `sin`, tài khoản Fly của người dùng), cả 5 app chạy code `build`: `https://agentpay-verifier.fly.dev/v1` (+ Keeper), `https://agentpay-facilitator.fly.dev`, `https://agentpay-scorer.fly.dev` (secret `ALCHEMY_BASE_URL` đã đặt), seller 306, seller 337. **Không chạy Verifier local nối Fuji khi bản Fly đang chạy** (cùng khóa, khác DB). `VERIFIER_BODY_KEY` trong `.env` = secret trên Fly, đừng đổi. Deploy lại seller làm mất trạng thái voucher trong bộ nhớ → chỉ deploy khi không có phiên OPEN.
 - ✅ E2E Fuji thật (E1, E2, E4, E9) xanh 6 lượt liên tiếp; Verifier p95 673 ms (mục tiêu < 800 ms). `minScore` mặc định 30 (D25), Scorer k = 5.
