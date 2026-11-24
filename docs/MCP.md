@@ -125,6 +125,23 @@ Luật trong Escrow chỉ chặn tiền đi **qua Escrow**. Ai có khóa ví age
   ```
 - Chỉ để trong ví agent số tiền bằng hạn mức ngày. Nếu khóa có lộ thì mất tối đa ngần ấy.
 
+## 6. Tự kiểm toán một phiên (không cần tin đội AgentPay)
+
+```bash
+pnpm agentpay:audit                         # phiên đã đóng mới nhất của ví agent trên máy này (có bước 6)
+pnpm agentpay:audit -- --public <sessionId> # chỉ dùng dữ liệu công khai: ai cũng chạy được
+```
+
+| Bước | Kiểm gì | Bắt được |
+|---|---|---|
+| 1–2 | Receipt công khai của Verifier, chữ ký EIP-712 của đúng Verifier ghi trong phiên, đủ số thứ tự 1…lastSeq | Receipt bị sửa, bị giấu |
+| 3 | Tự tính gốc Merkle, so với `receiptsRoot` Verifier đã ghi lên chain | Danh sách Receipt khác với cái đã cam kết |
+| 4 | Số PASS/FAIL và số tiền so với kết quả Escrow đã chốt | Trả tiền cho lượt không PASS |
+| 5 | `evidenceHash` của mỗi lần so giá trỏ đúng một round Chainlink AVAX/USD thật trên Avalanche mainnet, còn mới lúc kiểm | Bịa giá tham chiếu |
+| 6 | (Người mua) phản hồi đã lưu khớp `bodyHash`; tự chấm lại Spec bằng code riêng (không dùng code Verifier) | Verifier chấm sai PASS/FAIL |
+
+Bước 1–5 bắt Verifier sửa hoặc giấu kết quả sau khi đã cam kết lên chain. Bước 6 bắt cả trường hợp Verifier chấm sai ngay từ đầu, vì chỉ người mua giữ nội dung phản hồi. Có điểm không khớp thì người mua dùng làm bằng chứng khiếu nại (challenge) trong thời hạn.
+
 ## Lưu ý
 
 - Mỗi phiên khóa tạm 0,5 USDC trong ký quỹ; phí mỗi phiên 0,05 USDC. Một phiên dùng được tới 50 lượt.

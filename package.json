@@ -13,6 +13,7 @@
     "agentpay:check": "pnpm --silent --filter @agentpay-demo/buyer-agent check:agent",
     "demo:check": "pnpm --silent --filter @agentpay-demo/buyer-agent check:agent -- --demo",
     "agentpay:rules": "pnpm --silent --filter @agentpay-demo/buyer-agent rules",
+    "agentpay:audit": "pnpm --silent --filter @agentpay-demo/buyer-agent run audit",
     "agentpay:dashboard": "node scripts/dashboard-fuji.mjs"
   },
   "devDependencies": {
