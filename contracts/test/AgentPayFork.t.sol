@@ -41,6 +41,11 @@ contract AgentPayForkTest is Test {
             USDC, IDENTITY, REPUTATION, address(this), vm.addr(scorerPk), address(0xA4B), address(0x6A4), 40_000, 50
         );
         escrow.addVerifier(vm.addr(verifierPk), 1_000e6);
+        vm.prank(buyer); // unregistered buyers cannot open sessions
+        escrow.registerBuyer(
+            address(0xAD),
+            I.PolicyParams({maxPerSession: 5e6, dailyCap: 10e6, minScore: 0, paused: false, sellerAllowlistOn: false})
+        );
         enabled = true;
     }
 

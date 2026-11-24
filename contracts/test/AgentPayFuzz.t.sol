@@ -55,13 +55,14 @@ contract AgentPayFuzzTest is AgentPayTestBase {
 
     function testFuzz_bucketNeverAboveCap(uint128 daily, uint32 elapsed) public {
         daily = uint128(bound(daily, 1, type(uint64).max));
-        vm.prank(buyer);
+        address fresh = vm.addr(0xF2E5);
+        vm.prank(fresh);
         escrow.registerBuyer(
             admin,
             I.PolicyParams({maxPerSession: C.MAX_CAP, dailyCap: daily, minScore: 0, paused: false, sellerAllowlistOn: false})
         );
         vm.warp(block.timestamp + elapsed);
-        assertLe(escrow.availableDaily(buyer), daily);
+        assertLe(escrow.availableDaily(fresh), daily);
     }
 }
 

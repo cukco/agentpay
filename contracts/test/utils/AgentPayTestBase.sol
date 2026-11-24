@@ -70,6 +70,19 @@ abstract contract AgentPayTestBase is Test {
         idr.setAgentWallet(AGENT_ID, seller);
         usdc.mint(buyer, 100e6);
         usdc.mint(seller, 10e6);
+        // Unregistered buyers cannot open sessions, so tests that are not about the rules start with permissive ones.
+        if (_autoRegister()) _register(_openPolicy());
+    }
+
+    /// @dev Override to false in suites that register (or deliberately do not register) the buyer themselves.
+    function _autoRegister() internal virtual returns (bool) {
+        return true;
+    }
+
+    function _openPolicy() internal pure returns (I.PolicyParams memory) {
+        return I.PolicyParams({
+            maxPerSession: C.MAX_CAP, dailyCap: type(uint128).max, minScore: 0, paused: false, sellerAllowlistOn: false
+        });
     }
 
     function _deployUsdc() internal virtual returns (MockUSDC3009) {
