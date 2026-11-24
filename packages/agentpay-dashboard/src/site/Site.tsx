@@ -125,10 +125,7 @@ export function Site() {
         <div className="hero-grid" aria-hidden="true" />
         <div className="wrap hero-in">
           <div className="hero-copy">
-            <a className="badge-top" href="#doi">
-              <b>TOP 2</b> BK Fintech Hackday S15 · Nhóm GlobalHost
-            </a>
-            <h1>AI agent tự trả tiền.<br /><span className="red">Không đạt thì không trả.</span></h1>
+            <h1>Secure autopay<br />for AI agents.<br /><span className="red">Pay only when it passes.</span></h1>
             <p className="lead">AgentPay là lớp thanh toán an toàn cho AI agent trên x402: khóa USDC một lần cho cả phiên, kiểm định từng kết quả, chỉ trả cho request PASS — và luôn nằm trong luật chi tiêu do con người đặt trên chain.</p>
             <div className="cta">
               <a className="btn btn-red btn-lg" href={APP}>Xem trực tiếp trên Fuji →</a>
@@ -228,20 +225,6 @@ export function Site() {
         </div>
       </Section>
 
-      <section id="doi" className="team">
-        <div className="wrap team-in reveal">
-          <div>
-            <p className="eyebrow">Nhóm GlobalHost</p>
-            <h2>Xây trong 72 giờ.<br /><span className="red">Top 2</span> BK Fintech Hackday S15.</h2>
-          </div>
-          <ul>
-            <li><b>Contract & Tech Lead</b><span>Escrow, luật người mua, Fly</span></li>
-            <li><b>Backend</b><span>Verifier, Facilitator, Keeper</span></li>
-            <li><b>SDK & MCP</b><span>Buyer/Seller SDK, MCP server, demo</span></li>
-            <li><b>Product & QA</b><span>Scorer, Dashboard, E2E</span></li>
-          </ul>
-        </div>
-      </section>
     </main>
 
     <footer className="foot">

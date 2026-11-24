@@ -54,7 +54,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--red); outline-o
 .badge-top { display: inline-flex; align-items: center; gap: 10px; padding: 5px 14px 5px 5px; border: 1px solid var(--line-2); border-radius: 999px; font-size: 13px; color: var(--text-2); text-decoration: none; background: rgb(255 255 255 / .03); transition: border-color .15s; }
 .badge-top:hover { border-color: var(--red); }
 .badge-top b { padding: 3px 10px; border-radius: 999px; background: var(--red); color: #fff; font-family: var(--mono); font-size: 11px; letter-spacing: .08em; }
-.hero h1 { margin: 26px 0 22px; font-size: clamp(40px, 5vw, 64px); font-weight: 700; line-height: 1.02; letter-spacing: -0.045em; }
+.hero h1 { text-wrap: balance; margin: 0 0 22px; font-size: clamp(40px, 5vw, 64px); font-weight: 700; line-height: 1.02; letter-spacing: -0.045em; }
 .lead { font-size: 18px; line-height: 1.65; max-width: 36rem; }
 .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 34px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 34px 0 0; }
