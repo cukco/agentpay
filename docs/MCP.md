@@ -25,9 +25,12 @@ pnpm agentpay:wallet
 
 `agentpay:wallet` tạo ví agent mới (lưu ở `~/.agentpay/agent-wallet.key`, **chỉ dùng cho testnet**), in địa chỉ ví và **đường dẫn tuyệt đối tới `mcp.js`** để dán vào cấu hình bên dưới. Lệnh không bao giờ in khóa.
 
-Nạp **≥ 1 USDC test** cho địa chỉ đó tại <https://faucet.circle.com> (chọn Avalanche Fuji). AVAX không bắt buộc: Facilitator trả gas mở phiên, Verifier và Keeper trả gas đóng/chốt. Rồi kiểm tra:
+Nạp **≥ 1 USDC test** cho địa chỉ đó tại <https://faucet.circle.com> (chọn Avalanche Fuji) và **~0,01 AVAX** ([faucet Fuji](https://build.avax.network/console/primary-network/faucet)) để trả gas một lần đăng ký luật. Sau đó Facilitator trả gas mở phiên, Verifier và Keeper trả gas đóng/chốt.
+
+**Đặt luật chi tiêu (bắt buộc).** Ví chưa có luật thì Escrow không cho mở phiên nào. Bạn là admin, agent không tự nới được (chi tiết ở [mục 4](#4-con-người-đặt-luật-cho-agent)):
 
 ```bash
+pnpm agentpay:rules -- --admin 0xVÍ_METAMASK_CỦA_BẠN --per-session 5 --daily 10 --min-score 30
 pnpm agentpay:check      # phải ra "Sẵn sàng"
 ```
 
@@ -75,12 +78,12 @@ Chúng tôi đã chạy thật với Claude Code trên Fuji. Các ứng dụng k
 
 1. *"Dùng agentpay kiểm tra ví: số dư, luật chi tiêu, phiên đang mở."*
 2. *"Dùng agentpay mua giá AVAX từ https://agentpay-seller.fly.dev/v1/price/AVAX 3 lần, tính trung bình và tổng tiền đã trả."* → mỗi lần một Receipt **PASS**, 0,01 USDC, giá đã được kiểm lại với Chainlink.
-3. *"Mở phiên agentpay hạn mức 20 USDC."* → bị chặn: agent chỉ được mở tối đa 1 USDC/phiên.
+3. *"Mở phiên agentpay hạn mức 20 USDC."* → bị chặn `OverPerSession`: luật bạn đặt chỉ cho tối đa 5 USDC/phiên.
 4. *"Đóng phiên agentpay đang mở và cho tôi session ID."* → khoảng 1 phút sau Keeper chốt: Seller nhận tiền các lượt PASS, phần dư (trừ phí 0,05 USDC) hoàn về ví.
 
 ## 4. Con người đặt luật cho agent
 
-Ví agent mới chưa có luật: Escrow chỉ áp luật mặc định tối đa 20 USDC/phiên, chưa kiểm điểm uy tín bên bán. Bạn (chủ ví) nên đặt luật để agent **không tiêu quá tay và chỉ mua bên bán uy tín** — luật nằm trên chain, agent không tự nới được, kể cả khi bị prompt injection.
+Ví agent chưa có luật thì **Escrow không cho mở phiên nào** (lỗi `BuyerNotRegistered`). Bạn (chủ ví) đặt luật để agent **không tiêu quá tay và chỉ mua bên bán uy tín**. Luật nằm trên chain, ví admin phải khác ví agent (Escrow từ chối `AdminIsBuyer`), nên agent không tự nới được, kể cả khi bị prompt injection.
 
 **Cách 1 — một lệnh trong terminal (không cần MetaMask).** Nạp ~0,01 AVAX cho ví agent ([faucet Fuji](https://build.avax.network/console/primary-network/faucet)) để trả gas giao dịch đăng ký, rồi:
 
@@ -106,6 +109,21 @@ Tab **Luật người mua** → Kết nối ví (ví agent) → nhập hạn phi
 - **Dừng người mua**: chặn mở phiên mới ngay lập tức. Tab **Theo dõi phiên**: xem từng request PASS/FAIL, số dư, điểm uy tín.
 
 Thử lại sau khi có luật: *"Mua giá AVAX từ https://agentpay-low-seller.fly.dev/v1/price/AVAX"* → bên bán này có điểm uy tín 0, Claude nhận `Blocked by on-chain buyer rules · rule: BadScore` và không mất đồng nào.
+
+## 5. Không cho AI đọc khóa ví agent
+
+Luật trong Escrow chỉ chặn tiền đi **qua Escrow**. Ai có khóa ví agent (`~/.agentpay/agent-wallet.key`) vẫn chuyển USDC thẳng được, nên nếu prompt injection dụ AI đọc file khóa thì luật không cứu được. Vì vậy chỉ MCP server được đọc khóa, còn AI thì bị chặn:
+
+- Trong repo này, `.claude/settings.json` đã có sẵn: luật deny `Read(~/.agentpay/**)` / `Edit(~/.agentpay/**)` và hook [`scripts/guard-agent-key.mjs`](../scripts/guard-agent-key.mjs) từ chối mọi lệnh Bash/PowerShell nhắc tới `.agentpay`, `agent-wallet.key`, `AGENTPAY_AGENT_KEY`.
+- Dùng MCP ở project khác thì cài cho cả máy: chép hook vào `~/.claude/hooks/agentpay-key-guard.mjs` rồi thêm vào `~/.claude/settings.json`:
+  ```json
+  {
+    "permissions": { "deny": ["Read(~/.agentpay/**)", "Edit(~/.agentpay/**)"] },
+    "hooks": { "PreToolUse": [{ "matcher": "Bash|PowerShell",
+      "hooks": [{ "type": "command", "command": "node \"$HOME/.claude/hooks/agentpay-key-guard.mjs\"" }] }] }
+  }
+  ```
+- Chỉ để trong ví agent số tiền bằng hạn mức ngày. Nếu khóa có lộ thì mất tối đa ngần ấy.
 
 ## Lưu ý
 

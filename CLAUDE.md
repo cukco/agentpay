@@ -65,17 +65,20 @@ Foundry ở `~/.foundry/bin` (thêm vào PATH trong bash: `export PATH="$HOME/.f
 ## Fuji (chain 43113)
 | | Địa chỉ |
 |---|---|
-| AgentPaySessionEscrow (đã verify trên Snowtrace) | `0xEbBE6E2cCE97a6C2Cb93563936b5846481C942ac` (deploy block 61271878) |
-| BuyerRules (library, đã verify) | `0x080E1b378d4e2DdCa9F3ED6aC94657b1A2dEaBE1` |
+| AgentPaySessionEscrow **v2** (2026-11-24: ví chưa đăng ký luật không mở được phiên, admin ≠ người mua) | `0x08708b61D2B8b28F141CAAAc82D04894B8611012` (deploy block 61570347) |
+| BuyerRules (library) | `0x6197A1f111E74E85D167320372c8F9bD40636b6c` |
 | USDC Circle (domain EIP-712 `"USD Coin"` / `"2"`, 6 decimals) | `0x5425890298aed601595a70AB815c96711a31Bc65` |
 | ERC-8004 Identity / Reputation | `0x8004A818BFB912233c491871b3d84c89A494BD9e` / `0x8004B663056A597Dffe9eCcC1965A193B7388713` |
 | Agent bên bán demo | agentId **306** (`agentWallet` = ví `seller`), `https://agentpay-seller.fly.dev/v1/price/AVAX`, 45 điểm |
 | Seller điểm thấp (màn `BadScore`) | agentId **337** (ví `LOW_SELLER`), `https://agentpay-low-seller.fly.dev/v1/price/AVAX`, 0 điểm |
-| Bản Escrow cũ (bỏ) | `0xB382…f5aE` |
+| Escrow v1 (bỏ, 37 phiên đã chốt; Scorer + Dashboard vẫn đọc lịch sử qua `legacyEscrows`) | `0xEbBE6E2cCE97a6C2Cb93563936b5846481C942ac` (block 61271878) |
+| Bản Escrow cũ hơn (bỏ) | `0xB382…f5aE` |
 
 - `sessionFee` = $0,05 (`50000`), `feeBps` = 50; owner = ví `deployer`. Admin đổi bằng `setFees` (trần $0,10 / 1%).
 - Ví (trong `.env`): deployer/owner, guardian, arbiter, verifier, facilitator, scorer, keeper, seller, buyer-auto, attacker, buyer-2/3/4 (lịch sử cho 306), low-seller; `buyer-main` là ví MetaMask của người dùng (chỉ có địa chỉ). Hết AVAX thì chia từ deployer bằng `cast send`.
-- `buyer-auto` đã `registerBuyer`: 5 USDC/phiên, 10 USDC/ngày, minScore 30, admin = `buyer-main`. `buyer-main` chưa đăng ký (màn 1 của demo làm trên Dashboard).
+- **Escrow v2: ví chưa `registerBuyer` thì không mở được phiên** (`BuyerNotRegistered`), admin phải khác người mua (`AdminIsBuyer`). Mọi ví mua (kể cả test/E2E) phải đăng ký trước; helper `startChain` tự đăng ký luật rộng cho ví `buyer` (tắt bằng `buyerRules: false`).
+- Trên Escrow v2 (5 USDC/phiên, 10 USDC/ngày, minScore 30, admin = `buyer-main`): ví agent demo MCP `0x7e33…dC2e` (khóa ở `~/.agentpay/agent-wallet.key`) và `buyer-auto`.
+- Hook `scripts/guard-agent-key.mjs` (`.claude/settings.json`) chặn mọi lệnh shell nhắc tới thư mục khóa agent, `AGENTPAY_AGENT_KEY`, `BUYER_AUTO_PRIVATE_KEY` → việc cần khóa `buyer-auto` thì nhờ người dùng chạy bằng `!`.
 - ERC-8004 Identity có `getMetadata(agentId, "agentWallet")` trả ví nhận tiền (Escrow kiểm on-chain, F4); `register(string)` để đăng ký agent.
 - Gas thật mỗi phiên (phiên bình thường, 3 giao dịch): mở 302k, đóng 111k, finalize 204k ≈ **617k** ≈ $0,030–0,051 ở 7,5 gwei.
 

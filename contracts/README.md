@@ -13,8 +13,9 @@ Session escrow for x402 agent payments on Avalanche (SystemDesign §4–§5.1, `
 
 | | Address |
 |---|---|
-| AgentPaySessionEscrow | `0xEbBE6E2cCE97a6C2Cb93563936b5846481C942ac` |
-| BuyerRules (library) | `0x080E1b378d4e2DdCa9F3ED6aC94657b1A2dEaBE1` |
+| AgentPaySessionEscrow (v2, 2026-11-24) | `0x08708b61D2B8b28F141CAAAc82D04894B8611012` |
+| BuyerRules (library) | `0x6197A1f111E74E85D167320372c8F9bD40636b6c` |
+| Escrow v1 (bỏ, lịch sử vẫn tính uy tín) | `0xEbBE6E2cCE97a6C2Cb93563936b5846481C942ac` |
 | USDC (Circle) | `0x5425890298aed601595a70AB815c96711a31Bc65` |
 | ERC-8004 Identity / Reputation | `0x8004A818…BD9e` / `0x8004B663…8713` |
 | Demo seller agentId | `306` |

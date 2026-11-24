@@ -16,20 +16,25 @@ export interface Deployment {
   deployBlock?: bigint;
   deployedAt?: string;
   txHash?: string;
+  /** Earlier escrow deployments whose settled sessions still count toward seller reputation (Scorer). */
+  legacyEscrows?: { escrow: Address; deployBlock: bigint }[];
 }
 
 export const ZERO_ADDRESS: Address = "0x0000000000000000000000000000000000000000";
 
-/** Fuji deployment (contracts/script/DeployAgentPay.s.sol, 2026-11-18). Local anvil: deployments/local.json. */
+/** Fuji deployment (contracts/script/DeployAgentPay.s.sol, v2 2026-11-24). Local anvil: deployments/local.json. */
 export const DEPLOYMENTS: Record<"fuji", Deployment> = {
   fuji: {
     chainId: CHAIN_ID.fuji,
-    escrow: "0xEbBE6E2cCE97a6C2Cb93563936b5846481C942ac",
-    buyerRules: "0x080E1b378d4e2DdCa9F3ED6aC94657b1A2dEaBE1",
+    escrow: "0x08708b61D2B8b28F141CAAAc82D04894B8611012",
+    buyerRules: "0x6197A1f111E74E85D167320372c8F9bD40636b6c",
     demoSellerAgentId: 306n,
-    deployBlock: 61271878n,
-    deployedAt: "2026-11-18",
-    txHash: "0x0a4a83ae141f48b4634d9b98318aaf48017f1cbc3081d64c087611faf02fc113",
+    deployBlock: 61570347n,
+    deployedAt: "2026-11-24",
+    txHash: "0x0a1416b943c8fbb81a4cc7862a7bfca41f92a1459182a5ca0f72414e1416b537",
+    // v1 (2026-11-18): unregistered buyers could open $20 sessions and a buyer could be its own admin.
+    // Its 37 sessions are all final; their reputation still counts (Scorer) and its events still show (Dashboard).
+    legacyEscrows: [{ escrow: "0xEbBE6E2cCE97a6C2Cb93563936b5846481C942ac", deployBlock: 61271878n }],
     usdc: USDC.fuji,
     identity: ERC8004.fuji.identity,
     reputation: ERC8004.fuji.reputation,

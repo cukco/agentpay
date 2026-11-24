@@ -20,7 +20,7 @@ AgentPay cho AI agent tự trả tiền khi gọi API trả phí (x402), nhưng 
 | Seller AVAX (agent ERC-8004 #306) | `https://agentpay-seller.fly.dev/v1/price/AVAX` |
 | Seller điểm thấp (#337, để thấy `BadScore`) | `https://agentpay-low-seller.fly.dev/v1/price/AVAX` |
 | Verifier (+ Keeper) · Facilitator · Scorer | `https://agentpay-verifier.fly.dev/v1` · `https://agentpay-facilitator.fly.dev` · `https://agentpay-scorer.fly.dev` |
-| Escrow (đã verify) | [`0xEbBE6E2cCE97a6C2Cb93563936b5846481C942ac`](https://testnet.snowtrace.io/address/0xEbBE6E2cCE97a6C2Cb93563936b5846481C942ac) |
+| Escrow (đã verify) | [`0x08708b61D2B8b28F141CAAAc82D04894B8611012`](https://testnet.snowtrace.io/address/0x08708b61D2B8b28F141CAAAc82D04894B8611012) |
 
 Gọi Seller không kèm thanh toán sẽ nhận HTTP 402 có Spec kiểm định.
 
@@ -39,17 +39,14 @@ pnpm agentpay:wallet     # tạo ví agent (lưu ở ~/.agentpay/agent-wallet.ke
 
 **2. Nạp tiền test cho ví agent**
 - **USDC ≥ 1** tại [faucet.circle.com](https://faucet.circle.com) (chọn Avalanche Fuji) — để agent trả tiền.
-- **~0,01 AVAX** tại [faucet Fuji](https://build.avax.network/console/primary-network/faucet) — chỉ cần nếu đặt luật ở bước 3.
+- **~0,01 AVAX** tại [faucet Fuji](https://build.avax.network/console/primary-network/faucet) — trả gas đăng ký luật ở bước 3.
 
-```bash
-pnpm agentpay:check      # phải ra "Sẵn sàng"
-```
-
-**3. Con người đặt luật chi tiêu cho agent (khuyên dùng)**
+**3. Con người đặt luật chi tiêu cho agent (bắt buộc)**
 
 ```bash
 pnpm agentpay:rules -- --admin 0xVÍ_CỦA_BẠN --per-session 5 --daily 10 --min-score 30
 pnpm agentpay:rules      # xem luật hiện tại
+pnpm agentpay:check      # phải ra "Sẵn sàng"
 ```
 
 | Tham số | Ý nghĩa |
@@ -59,7 +56,7 @@ pnpm agentpay:rules      # xem luật hiện tại
 | `--daily` | Tối đa USDC mỗi 24 giờ |
 | `--min-score` | Điểm uy tín tối thiểu của bên bán (0–100) |
 
-Chưa đặt luật thì Escrow chỉ áp luật mặc định (tối đa 20 USDC/phiên, không kiểm điểm uy tín). Muốn đặt luật bằng MetaMask thay vì terminal: xem [docs/MCP.md](docs/MCP.md#4-con-người-đặt-luật-cho-agent).
+Chưa đặt luật thì Escrow không cho mở phiên nào (`BuyerNotRegistered`), và ví admin phải khác ví agent (`AdminIsBuyer`). Muốn đặt luật bằng MetaMask thay vì terminal: xem [docs/MCP.md](docs/MCP.md#4-con-người-đặt-luật-cho-agent).
 
 **4. Nối vào AI và thử**
 
