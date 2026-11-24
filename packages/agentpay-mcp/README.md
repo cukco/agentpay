@@ -29,7 +29,7 @@ Trong `agentpay-mcp.env` đặt `FUJI_RPC_URL_1`, `FACILITATOR_URL`, `SCORER_URL
 - `AGENTPAY_AGENT_KEY` cho khóa ví agent dạng hex `0x…`.
 - `AGENTPAY_KEYSTORE_PATH` và `AGENTPAY_KEYSTORE_PASSWORD` cho Ethereum V3 keystore.
 
-`AGENTPAY_ESCROW` mặc định dùng deployment Fuji của repo. Khi dùng Anvil với chain ID `43113`, trỏ RPC, Escrow và các service vào môi trường local. Mặc định cap là 1 USDC, trần cap là 1 USDC và giá tối đa mỗi request là 0,01 USDC. Có thể cấu hình lần lượt qua `AGENTPAY_DEFAULT_CAP_USD`, `AGENTPAY_MAX_CAP_USD` và `AGENTPAY_MAX_PRICE_USD`.
+`AGENTPAY_ESCROW` mặc định dùng deployment Fuji của repo. Khi dùng Anvil với chain ID `43113`, trỏ RPC, Escrow và các service vào môi trường local. Mặc định cap là 1 USDC, trần cap là 20 USDC (bằng trần của Escrow: hạn mức thật mỗi phiên là luật on-chain do admin đặt) và giá tối đa mỗi request là 0,01 USDC. Có thể cấu hình lần lượt qua `AGENTPAY_DEFAULT_CAP_USD`, `AGENTPAY_MAX_CAP_USD` và `AGENTPAY_MAX_PRICE_USD`.
 
 Server mặc định tự kiểm các Spec `file` chỉ dùng `hash-match`. Với Spec khác, trỏ `AGENTPAY_CHECKS_MODULE` vào module local có export `checks` theo kiểu `BuyerOptions["checks"]`. Module có thể export thêm `supportsSpec` để từ chối Spec không hỗ trợ trước khi mở phiên.
 

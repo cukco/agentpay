@@ -126,6 +126,7 @@ library BuyerRules {
 
     function _proposeAdmin(Store storage rs, address buyer, address newAdmin) private {
         if (newAdmin == address(0)) revert I.ZeroAddress();
+        if (newAdmin == buyer) revert I.AdminIsBuyer();
         uint64 at = uint64(block.timestamp + C.LOOSEN_DELAY);
         rs.pendingAdmin[buyer] = I.PendingAdmin({newAdmin: newAdmin, effectiveAt: at});
         emit I.AdminProposed(buyer, newAdmin, at);
@@ -139,15 +140,12 @@ library BuyerRules {
 
     // ───────────────────── External (delegatecalled) entry points ─────────────────────
 
-    /// @notice Hard check at open (SystemDesign §5.1.2 `_checkAndConsume`). Unregistered buyer -> default rule.
+    /// @notice Hard check at open (SystemDesign §5.1.2 `_checkAndConsume`). Unregistered buyer -> revert (every buyer needs rules).
     function consume(Store storage rs, address buyer, uint128 amount, uint256 sellerAgentId, uint16 score, uint256 sessionId)
         external
     {
         I.BuyerPolicy storage p = rs.policy[buyer];
-        if (p.admin == address(0)) {
-            if (amount > C.DEFAULT_MAX_PER_SESSION) revert I.OverPerSession();
-            return;
-        }
+        if (p.admin == address(0)) revert I.BuyerNotRegistered(); // no rules, no session
         if (p.paused) revert I.BuyerIsPaused();
         if (amount > p.maxPerSession) revert I.OverPerSession();
         if (p.sellerAllowlistOn && !rs.sellerAllowed[buyer][sellerAgentId]) revert I.SellerNotAllowed();
@@ -163,6 +161,7 @@ library BuyerRules {
 
     function register(Store storage rs, address admin, I.PolicyParams calldata np) external {
         if (admin == address(0)) revert I.ZeroAddress();
+        if (admin == msg.sender) revert I.AdminIsBuyer(); // the agent must not be able to loosen its own rules
         I.BuyerPolicy storage p = rs.policy[msg.sender];
         if (p.admin != address(0)) revert I.BuyerAlreadyRegistered();
         _validate(np);

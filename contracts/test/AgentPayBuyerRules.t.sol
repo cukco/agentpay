@@ -14,6 +14,10 @@ contract AgentPayBuyerRulesTest is AgentPayTestBase {
         _register(_defaultPolicy());
     }
 
+    function _autoRegister() internal pure override returns (bool) {
+        return false;
+    }
+
     function _openExpect(I.OpenParams memory p, uint16 score, bytes4 err) internal {
         bytes32 salt = _salt();
         (I.ScoreAttestation memory a, bytes memory as_) =
@@ -68,8 +72,20 @@ contract AgentPayBuyerRulesTest is AgentPayTestBase {
         vm.stopPrank();
     }
 
-    function test_availableDaily_unregisteredIsDefault() public view {
-        assertEq(escrow.availableDaily(attacker), C.DEFAULT_MAX_PER_SESSION);
+    function test_availableDaily_unregisteredIsZero() public view {
+        assertEq(escrow.availableDaily(attacker), 0);
+    }
+
+    function test_RevertWhen_registerWithSelfAsAdmin() public {
+        vm.prank(attacker);
+        vm.expectRevert(I.AdminIsBuyer.selector);
+        escrow.registerBuyer(attacker, _defaultPolicy());
+    }
+
+    function test_RevertWhen_proposeAdminIsBuyer() public {
+        vm.prank(admin);
+        vm.expectRevert(I.AdminIsBuyer.selector);
+        escrow.proposeAdmin(buyer, buyer);
     }
 
     // ───────────────────── Hard checks at open (V16, V-PROMPT) ─────────────────────

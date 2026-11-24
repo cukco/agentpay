@@ -29,7 +29,7 @@ const testAbi = parseAbi([
 
 it("H22: real escrow, facilitator and seller, with 15 PASS, 3 FAIL, automatic close and exact settlement", async () => {
   const chainId = CHAIN_ID.fuji;
-  const chain = await startChain({ chainId });
+  const chain = await startChain({ chainId, buyerRules: false });
   const { buyer, owner, scorer, seller, verifier } = chain.accounts;
   const { escrow, usdc, publicClient } = chain;
   const wallet = chain.wallet("buyer");

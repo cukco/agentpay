@@ -1,9 +1,10 @@
 import { beforeAll, afterAll } from "vitest";
 import { parseAbi } from "viem";
 import { startStack, type Stack } from "../src/harness.js";
-export function fixture() {
+import type { ChainOptions } from "../src/chain.js";
+export function fixture(options: ChainOptions = {}) {
   let stack: Stack;
-  beforeAll(async () => { stack = await startStack(); });
+  beforeAll(async () => { stack = await startStack(options); });
   afterAll(async () => { await stack?.stop(); });
   return () => stack;
 }

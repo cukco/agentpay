@@ -2902,6 +2902,11 @@ export const agentPaySessionEscrowAbi = [
   },
   {
     "type": "error",
+    "name": "AdminIsBuyer",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "AttestationAgentMismatch",
     "inputs": []
   },

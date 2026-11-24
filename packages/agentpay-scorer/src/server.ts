@@ -11,7 +11,7 @@ import {
 import { privateKeyToAccount } from "viem/accounts";
 import { avalancheFuji } from "viem/chains";
 import { createApp } from "./app.js";
-import { createChain } from "./chain.js";
+import { createChain, withLegacyHistory } from "./chain.js";
 import { openDatabase } from "./db.js";
 import { createBlocklist } from "./sources/blocklist.js";
 
@@ -50,7 +50,18 @@ export function startScorer(env: NodeJS.ProcessEnv) {
       env.AGENTPAY_ESCROW_START_BLOCK ?? deployment.deployBlock!,
     ),
   };
-  const chain = createChain(client, config);
+  // Reputation earned on earlier escrow deployments carries over: AGENTPAY_LEGACY_ESCROWS="0xaddr@block,…",
+  // or the built-in list when running against the default Fuji escrow.
+  const legacy = env.AGENTPAY_LEGACY_ESCROWS !== undefined
+    ? env.AGENTPAY_LEGACY_ESCROWS.split(",").map(s => s.trim()).filter(Boolean).map(entry => {
+      const [address, block] = entry.split("@");
+      if (!isAddress(address ?? "", { strict: false }) || !/^d+$/.test(block ?? ""))
+        throw new Error("Invalid AGENTPAY_LEGACY_ESCROWS (expected 0xaddr@block,…)");
+      return { escrow: address as Address, deployBlock: BigInt(block!) };
+    })
+    : escrow.toLowerCase() === deployment.escrow.toLowerCase() ? deployment.legacyEscrows ?? [] : [];
+  const chain = withLegacyHistory(createChain(client, config),
+    legacy.map(l => createChain(client, { ...config, escrow: l.escrow, startBlock: l.deployBlock })));
   const app = createApp({
     db,
     publicClient: client,

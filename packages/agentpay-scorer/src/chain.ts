@@ -175,3 +175,31 @@ export function createChain(client: PublicClient, config: ChainConfig) {
   };
 }
 export type ScorerChain = ReturnType<typeof createChain>;
+
+/**
+ * Adds the reputation history of earlier AgentPay escrow deployments (same protocol, real settled sessions) to the
+ * current one, so a contract upgrade does not reset every seller to a cold start. Wallet lookups and attestations
+ * stay on the current escrow; each history is still checked against its own on-chain feedback count.
+ */
+export function withLegacyHistory(current: ScorerChain, legacy: ScorerChain[]): ScorerChain {
+  if (!legacy.length) return current;
+  return {
+    wallet: current.wallet,
+    async history(agentId: bigint) {
+      const [now, ...old] = await Promise.all([current, ...legacy].map(chain => chain.history(agentId)));
+      const all = [now!, ...old];
+      const decimals = now!.summary.decimals;
+      return {
+        sessions: all.flatMap(h => h.sessions),
+        summary: {
+          count: all.reduce((sum, h) => sum + BigInt(h.summary.count), 0n).toString(),
+          // Values are only additive at the same scale; a legacy history at another scale keeps its sessions only.
+          value: all.filter(h => h.summary.decimals === decimals || h.summary.count === "0")
+            .reduce((sum, h) => sum + BigInt(h.summary.value), 0n).toString(),
+          decimals,
+        },
+        block: now!.block,
+      };
+    },
+  };
+}

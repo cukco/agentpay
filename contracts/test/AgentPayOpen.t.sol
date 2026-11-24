@@ -26,7 +26,7 @@ contract AgentPayOpenTest is AgentPayTestBase {
 
     // ───────────────────────────── Success ─────────────────────────────
 
-    function test_open_defaultRules() public {
+    function test_open_permissiveRules() public {
         uint256 bal = usdc.balanceOf(buyer);
         uint256 sid = _open();
         I.Session memory s = escrow.getSession(sid);
@@ -39,7 +39,8 @@ contract AgentPayOpenTest is AgentPayTestBase {
     }
 
     function test_open_registeredRules() public {
-        _register(_defaultPolicy());
+        vm.prank(admin);
+        escrow.tighten(buyer, _defaultPolicy());
         uint256 sid = _open();
         assertEq(uint8(escrow.getSession(sid).state), uint8(I.State.OPEN));
         assertEq(escrow.bucket(buyer).available, 20_000_000 - CAP);
@@ -403,6 +404,28 @@ contract AgentPayOpenTest is AgentPayTestBase {
         escrow.pauseSystem();
         vm.prank(owner);
         escrow.unpauseSystem();
+        assertGt(_open(), 0);
+    }
+}
+
+/// @notice A wallet that never registered buyer rules cannot open a session at all (no default allowance).
+contract AgentPayUnregisteredOpenTest is AgentPayTestBase {
+    function _autoRegister() internal pure override returns (bool) {
+        return false;
+    }
+
+    function test_RevertWhen_openUnregistered() public {
+        I.OpenParams memory p = _params();
+        bytes32 salt = _salt();
+        (I.ScoreAttestation memory a, bytes memory as_) = _goodAtt();
+        I.Authorization memory auth = _authFor(p, salt);
+        vm.expectRevert(I.BuyerNotRegistered.selector);
+        escrow.openWithAuthorization(p, salt, auth, a, as_);
+        assertEq(usdc.balanceOf(address(escrow)), 0);
+    }
+
+    function test_open_afterRegistering() public {
+        _register(_defaultPolicy());
         assertGt(_open(), 0);
     }
 }

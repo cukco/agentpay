@@ -14,7 +14,7 @@ export function Rules({ client, account, enabled }: { client: DashboardClient; a
   const [busy, setBusy] = useState(false);
   const [hash, setHash] = useState("");
   const [version, setVersion] = useState(0);
-  const [adminInput, setAdminInput] = useState(account ?? "");
+  const [adminInput, setAdminInput] = useState(""); // must be the human's wallet, never the agent's
   const [agent, setAgent] = useState("");
   const [newAdmin, setNewAdmin] = useState("");
   const now = useNow();
@@ -23,7 +23,7 @@ export function Rules({ client, account, enabled }: { client: DashboardClient; a
   useEffect(() => {
     const prev = lastAccount.current; lastAccount.current = account;
     if (!account) return;
-    if (!buyer || buyer.toLowerCase() === prev?.toLowerCase()) { setBuyer(account); setInput(account); setAdminInput(account); setHash(""); setError(""); }
+    if (!buyer || buyer.toLowerCase() === prev?.toLowerCase()) { setBuyer(account); setInput(account); setAdminInput(""); setHash(""); setError(""); }
   }, [account, buyer]);
   useEffect(() => {
     if (!buyer) return;
@@ -77,7 +77,7 @@ export function Rules({ client, account, enabled }: { client: DashboardClient; a
         {registered && <p>Admin: <code>{short(state.policy.admin)}</code> · Hạn phiên {money(state.policy.maxPerSession)} · Điểm ≥ {state.policy.minScore}</p>}
         {!registered && isBuyer && <label>Ví admin<input value={adminInput} onChange={e => setAdminInput(e.target.value)} /></label>}
         {(isAdmin || (!registered && isBuyer)) ? <PolicyForm key={`${buyer}:${version}`} current={registered ? state.policy : undefined} disabled={!enabled || busy}
-          submit={async p => { if (!registered) { if (!isAddress(adminInput, { strict: false }) || adminInput === zeroAddress) throw new Error("Admin phải là địa chỉ ví hợp lệ."); await send("registerBuyer", [adminInput, p]); }
+          submit={async p => { if (!registered) { if (!isAddress(adminInput, { strict: false }) || adminInput === zeroAddress) throw new Error("Admin phải là địa chỉ ví hợp lệ."); if (adminInput.toLowerCase() === buyer?.toLowerCase()) throw new Error("Admin phải là ví khác ví agent, nếu không agent tự nới được luật."); await send("registerBuyer", [adminInput, p]); }
             else await send(isTighter(state.policy, p) ? "tighten" : "proposeLoosen", [buyer, p]); }} /> : <p>Kết nối ví {registered ? "admin" : "người mua"} để thay đổi luật.</p>}
       </article><article className="card"><h2>Kiểm soát khẩn cấp</h2><p>Dừng mua có hiệu lực ngay. Mở lại phải chờ 24 giờ.</p>
         <button className="danger" disabled={!enabled || busy || !(isAdmin || isBuyer) || !registered || state.policy.paused} onClick={() => void send("pauseBuyer", [buyer])}>Dừng người mua</button>

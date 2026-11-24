@@ -104,7 +104,7 @@ interface IAgentPaySessionEscrow {
     }
 
     struct BuyerPolicy {
-        address admin; // address(0) = buyer not registered -> default rules (cap <= DEFAULT_MAX_PER_SESSION)
+        address admin; // address(0) = buyer not registered -> cannot open sessions
         uint128 maxPerSession;
         uint128 dailyCap;
         uint16 minScore;
@@ -253,6 +253,7 @@ interface IAgentPaySessionEscrow {
     // buyer rules
     error BuyerAlreadyRegistered();
     error BuyerNotRegistered();
+    error AdminIsBuyer();
     error NotBuyerAdmin();
     error BuyerIsPaused();
     error OverPerSession();

@@ -16,7 +16,7 @@ import { faultSwitch, runInjection, runPaidDemo, verifyOnlyTransport } from "../
 
 it("rehearses +20% fault, 18 receipts, auto-close, exact payout and both policy rejections on Anvil", async () => {
   const directory = await mkdtemp(join(tmpdir(), "agentpay-avax-"));
-  const chain = await startChain({ chainId: CHAIN_ID.fuji });
+  const chain = await startChain({ chainId: CHAIN_ID.fuji, buyerRules: false });
   const { buyer, seller, verifier, scorer, owner } = chain.accounts;
   const { publicClient, escrow, usdc } = chain;
   const sellerUrl = "https://avax-seller.example" + PRICE_PATH;

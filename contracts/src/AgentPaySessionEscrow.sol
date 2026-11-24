@@ -683,7 +683,7 @@ contract AgentPaySessionEscrow is IAgentPaySessionEscrow, Ownable2Step, Reentran
     }
 
     function availableDaily(address buyer) external view returns (uint128) {
-        if (_rules.policy[buyer].admin == address(0)) return C.DEFAULT_MAX_PER_SESSION;
+        if (_rules.policy[buyer].admin == address(0)) return 0;
         return BuyerRules.available(_rules, buyer);
     }
 

@@ -1,4 +1,4 @@
-import { BuyerReceiptError, BuyerSessionPolicyError, type AgentPayBuyer } from "@agentpay/buyer";
+import { BuyerLocalLimitError, BuyerReceiptError, BuyerSessionPolicyError, type AgentPayBuyer } from "@agentpay/buyer";
 import { Outcome, ZERO_HASH, type Receipt, type Wire } from "@agentpay/core";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -88,6 +88,12 @@ it("keeps dependency errors private for all tools and summarizes a verified FAIL
   f.openSession.mockRejectedValueOnce(new BuyerSessionPolicyError("OverPerSession"));
   expect(await f.call("agentpay_open_session", { url, capUsd: 1, expiryMinutes: 5 }, true))
     .toEqual({ error: "Blocked by on-chain buyer rules", rule: "OverPerSession" });
+  f.openSession.mockRejectedValueOnce(new BuyerSessionPolicyError("BuyerNotRegistered"));
+  expect(await f.call("agentpay_open_session", { url, capUsd: 1, expiryMinutes: 5 }, true))
+    .toMatchObject({ error: "Blocked by on-chain buyer rules", rule: "BuyerNotRegistered" });
+  f.openSession.mockRejectedValueOnce(new BuyerLocalLimitError(1_000_000n));
+  expect(await f.call("agentpay_open_session", { url, capUsd: 20, expiryMinutes: 5 }, true))
+    .toEqual({ error: "Blocked by the local spending limit (AGENTPAY_MAX_CAP_USD)", rule: "LocalCap", maxPerSessionUsdc: "1" });
 });
 
 it("rejects invalid caps and ids before dispatch and omits uninterpreted binary bytes", async () => {

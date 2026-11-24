@@ -108,7 +108,7 @@ function walletFor(rpc: string, account: PrivateKeyAccount, transport?: ReturnTy
 }
 
 /** chainId 43113 lets services that hard-code Fuji (e.g. the Facilitator's USDC domain) run against anvil. */
-export async function startChain(opts: { chainId?: number } = {}): Promise<TestChain> {
+export async function startChain(opts: { chainId?: number; buyerRules?: boolean } = {}): Promise<TestChain> {
   const anvilChainId = opts.chainId ?? 31337;
   foundry = defineChain({ ...foundryBase, id: anvilChainId });
   const port = 20_000 + Math.floor(Math.random() * 20_000);
@@ -160,6 +160,12 @@ export async function startChain(opts: { chainId?: number } = {}): Promise<TestC
   await write(escrow, agentPaySessionEscrowAbi as Abi, "addVerifier", [accounts.verifier.address, 1_000_000_000n]);
   await write(idr, idA.abi, "setAgentWallet", [AGENT_ID, accounts.seller.address]);
   await write(usdc, usdcA.abi, "mint", [accounts.buyer.address, 1_000_000_000n]);
+  // Unregistered buyers cannot open sessions: give the test buyer permissive rules unless the test registers its own.
+  if (opts.buyerRules !== false) {
+    await write(escrow, agentPaySessionEscrowAbi as Abi, "registerBuyer", [accounts.owner.address,
+      { maxPerSession: 20_000_000n, dailyCap: 1_000_000_000_000n, minScore: 0, paused: false, sellerAllowlistOn: false }],
+      walletFor(rpc, accounts.buyer));
+  }
 
   const chainId = await publicClient.getChainId();
   let saltN = 0n;
