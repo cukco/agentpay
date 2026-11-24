@@ -1,4 +1,12 @@
-# Dashboard — D4/D5
+# Dashboard
+
+Hosted: <https://agentpay-dashboard.fly.dev> (showcase page, `site.html`) and <https://agentpay-dashboard.fly.dev/app>
+(Dashboard, `index.html`), served by `server.mjs` with read-only GET proxies to the Verifier and Scorer.
+Deploy: `bash deploy/fly/deploy-dashboard.sh`.
+
+Tabs: **Overview** (`#overview`: totals, 14-day chart, sessions, event feed), **Live** (`#live`: follows the newest
+session, or the one opened from Overview) and **Rules** (`#rules`). Events come from the current escrow plus the
+`legacyEscrows` listed in `DEPLOYMENTS`, so history survives an escrow upgrade.
 
 ```bash
 pnpm install
@@ -7,7 +15,8 @@ pnpm --filter @agentpay/dashboard dev
 ```
 
 Open http://127.0.0.1:5173. Reads Fuji deployment from `DEPLOYMENTS`; all writes require
-an EIP-1193 wallet on chain 43113. The current account is checked again before each write.
+an EIP-1193 wallet on chain 43113. The current account is checked again before each write. The admin field starts empty and must differ from the
+buyer (the escrow rejects `AdminIsBuyer`).
 Private keys are never read by the dashboard. Read-only inspection does not require a wallet.
 
 For local Anvil, use chain ID 43113 and `deployments/local.json` with `escrow`, `usdc`,
@@ -20,7 +29,7 @@ allow the dashboard origin, or supply equivalent reverse proxies.
 
 Rules: register, tighten immediately, propose/apply/cancel loosening, pause, propose/apply/cancel
 admin, propose/apply/cancel seller allowlist. Pending changes show red alerts with cancellation.
-History is fetched in 2000-block chunks with a 12-block reorg overlap. A rolling hour of
+History is fetched in parallel 50,000-block chunks (2,000-block fallback) with a 12-block reorg overlap. A rolling hour of
 `BuyerSpend` above half the daily cap produces an alert.
 
 Live: polls Verifier status and receipts every second, balances and on-chain timeline, and

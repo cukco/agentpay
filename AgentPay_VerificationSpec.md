@@ -1,6 +1,6 @@
 # AgentPay — `verificationSpec` v0.2 (bản nháp)
 
-> Cập nhật 2026-11-12: chuyển sang **ký quỹ theo phiên** (`AgentPay_SystemDesign.md` §4) và điền các giá trị đã xác minh (`reports/Xác minh kỹ thuật AgentPay.md`). Từ 2026-11-17 chỉ hỗ trợ ví EOA (Policy Wallet đã bỏ, SystemDesign D1).
+> Cập nhật 2026-11-12: chuyển sang **ký quỹ theo phiên** (`AgentPay_SystemDesign.md` §4) và điền các giá trị đã xác minh (`docs/XacMinhKyThuat.md`). Từ 2026-11-17 chỉ hỗ trợ ví EOA (Policy Wallet đã bỏ, SystemDesign D1).
 > Bản v0.1 (một lệnh = một escrow) đã bị thay. Phần bộ luật kiểm định (§3, §5) giữ nguyên; đổi phần thanh toán, chữ ký và luồng (§2, §4.1, §6, §7, §8).
 > Các chỗ đánh dấu **[cần xác minh]** phải kiểm tra lại trước khi code.
 
@@ -60,7 +60,7 @@ Spec nằm trong `extensions.agentpay` của phản hồi `PaymentRequired` (x40
 - `extra`: EIP-712 domain của USDC là `{name: "USD Coin", version: "2"}`. **Không dùng `"USDC"`** (đó là `symbol()`), ký với tên sai thì chữ ký không hợp lệ.
 - `amount` = **giá mỗi request**, tính bằng đơn vị nhỏ nhất (6 chữ số thập phân): `10000` = $0,01. Số tiền khóa khi mở phiên là `cap`, do người mua chọn trong `[minCap, maxCap]`.
 - `payTo` là **hợp đồng ký quỹ theo phiên**, không phải ví bên bán. Ví bên bán nằm ở `session.seller`.
-- `sellerAgentId` dùng để tra ERC-8004 và chống mạo danh (`AgentPay_ThietKe.md` mục A3).
+- `sellerAgentId` dùng để tra ERC-8004 và chống mạo danh.
 
 **Tương thích x402:** x402 đã có scheme `batch-settlement` (nạp một lần, voucher cộng dồn, quyết toán theo lô) nhưng **không có kiểm định**. `agentpay-session` cố ý dùng cùng mô hình (nạp bằng `receiveWithAuthorization`, voucher cộng dồn) và thêm Verifier. Có dùng lại được contract của `batch-settlement` hay không còn phụ thuộc vào việc bên bán có tự `claim()` được mà không cần Verifier (xem §9). Facilitator công khai trên Avalanche chỉ hỗ trợ `exact`, nên AgentPay tự chạy facilitator.
 

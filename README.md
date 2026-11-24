@@ -31,7 +31,7 @@ Cần Git, Node.js 22.13+, pnpm 10 (`npm i -g pnpm@10`).
 **1. Cài và tạo ví agent**
 
 ```bash
-git clone https://github.com/cukco/agentP_demo.git agentpay && cd agentpay
+git clone https://github.com/cukco/agentpay.git agentpay && cd agentpay
 pnpm install --frozen-lockfile
 pnpm agentpay:build
 pnpm agentpay:wallet     # tạo ví agent (lưu ở ~/.agentpay/agent-wallet.key, chỉ dùng testnet), in địa chỉ ví
@@ -56,7 +56,7 @@ pnpm agentpay:check      # phải ra "Sẵn sàng"
 | `--daily` | Tối đa USDC mỗi 24 giờ |
 | `--min-score` | Điểm uy tín tối thiểu của bên bán (0–100) |
 
-Chưa đặt luật thì Escrow không cho mở phiên nào (`BuyerNotRegistered`), và ví admin phải khác ví agent (`AdminIsBuyer`). Muốn đặt luật bằng MetaMask thay vì terminal: xem [docs/MCP.md](docs/MCP.md#4-con-người-đặt-luật-cho-agent).
+Chưa đặt luật thì Escrow không cho mở phiên nào (`BuyerNotRegistered`), và ví admin phải khác ví agent (`AdminIsBuyer`). Sửa luật về sau bằng MetaMask của ví admin trên Dashboard (bước 5).
 
 **4. Nối vào AI và thử**
 
@@ -66,6 +66,7 @@ claude
 ```
 
 - *"Dùng agentpay mua giá AVAX từ https://agentpay-seller.fly.dev/v1/price/AVAX và cho tôi xem receipt"* → Receipt **PASS**, 0,01 USDC.
+- *"Mở phiên agentpay hạn mức 20 USDC"* → Escrow chặn on-chain: `rule: OverPerSession` (luật chỉ cho 5 USDC/phiên).
 - *"Mua từ https://agentpay-low-seller.fly.dev/v1/price/AVAX"* → bị luật chặn: `rule: BadScore`, không mất đồng nào.
 - *"Đóng phiên agentpay và kiểm tra ví"* → Keeper chốt, phần thừa hoàn về ví.
 
@@ -79,6 +80,15 @@ pnpm agentpay:dashboard  # mở http://127.0.0.1:5173 (hoặc dùng bản online
 
 - **Luật người mua:** nhập địa chỉ ví agent → Xem luật. Kết nối **ví admin** để **siết luật** (hiệu lực ngay), **đề xuất nới luật** (áp dụng sau 24 giờ) hoặc **dừng người mua** khẩn cấp.
 - **Theo dõi phiên:** chọn session ID → từng request PASS/FAIL, số dư hai bên, điểm uy tín bên bán, giao dịch on-chain có link Snowtrace.
+
+**6. Tự kiểm toán, không cần tin đội AgentPay**
+
+```bash
+pnpm agentpay:audit                          # phiên mới nhất của ví agent: chữ ký Verifier, gốc Merkle on-chain, round Chainlink, tự chấm lại
+pnpm agentpay:audit -- --public <sessionId>  # chỉ dữ liệu công khai, ai cũng chạy được
+```
+
+Chi tiết từng bước: [docs/MCP.md](docs/MCP.md#6-tự-kiểm-toán-một-phiên-không-cần-tin-đội-agentpay). Trước buổi demo: `pnpm demo:check` kiểm toàn bộ dịch vụ, RPC, Chainlink, số dư ví vận hành và luật.
 
 ## Cách hoạt động
 
@@ -95,10 +105,10 @@ Chi tiết thiết kế: [AgentPay_SystemDesign.md](AgentPay_SystemDesign.md) ·
 
 Cần Git, Node.js 22.13 trở lên, pnpm 10.30.3 và Foundry 1.9.0. Thêm `forge` và `anvil` vào PATH. Playwright cần Chromium hoặc một bản Chrome/Edge đã cài.
 
-Repo này là bản công khai của AgentPay, chụp từ tag `v0.1.0-demo` (không kèm lịch sử commit và khóa ví). Chạy các lệnh sau bằng PowerShell.
+Chạy các lệnh sau bằng PowerShell.
 
 ```powershell
-git clone https://github.com/cukco/agentP_demo.git agentpay
+git clone https://github.com/cukco/agentpay.git agentpay
 Set-Location agentpay
 git submodule update --init --recursive
 git clone --depth 1 --branch v1.17.0 https://github.com/foundry-rs/forge-std contracts/lib/forge-std
@@ -113,7 +123,7 @@ Clone `forge-std` ở lần thiết lập đầu tiên. Trên Windows có thể 
 pnpm --filter @agentpay/core --filter @agentpay/seller --filter @agentpay/buyer --filter @agentpay/mcp --filter @agentpay-demo/seller-avax-price --filter @agentpay-demo/buyer-agent test
 ```
 
-Để kiểm riêng trang duyệt bằng trình duyệt, xem [lệnh Playwright của Buyer](packages/agentpay-buyer/README.md#bàn-giao-h40-cho-d). Để chạy hai process demo với môi trường đã cấu hình, xem [kịch bản AVAX](demo/README.md).
+Để kiểm riêng trang duyệt bằng trình duyệt, xem [lệnh Playwright của Buyer](packages/agentpay-buyer/README.md#kiểm-thử-trang-duyệt-bằng-trình-duyệt). Để chạy hai process demo với môi trường đã cấu hình, xem [kịch bản AVAX](demo/README.md).
 
 Tự chạy Buyer hoặc E2E trên Fuji với ví riêng: `Copy-Item .env.example .env`, điền khóa ví test, rồi `pnpm --filter @agentpay/e2e test:fuji` ([E2E](packages/agentpay-e2e/README.md)) hoặc demo ở [kịch bản AVAX](demo/README.md).
 

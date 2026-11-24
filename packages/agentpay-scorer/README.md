@@ -72,7 +72,7 @@ Integration test requires Anvil (`ANVIL_BIN` may override its location). It depl
 escrow with test registries/token, opens using the HTTP attestation, checks finalized score,
 and verifies expiry on chain. This is local Anvil coverage, not evidence of a Fuji run.
 
-## Authorization for linking another wallet (QA-03)
+## Authorization for linking another wallet
 
 The JSON body and core EIP-712 schemas remain unchanged. Linking a different mainnet
 wallet now requires a second `personal_sign` in the HTTP header above. The exported

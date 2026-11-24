@@ -1,5 +1,5 @@
 /**
- * Prior weight of the reference score, in "virtual buyers" (AgentPay_ThietKe A2 allows k = 5–10).
+ * Prior weight of the reference score, in "virtual buyers" (the design allows k = 5–10).
  * k = 5 (2026-11-19, was 8): a seller with no outside history but 3 good buyers reaches the default
  * minScore 30 (D25) instead of needing 4. Sybil cost changes by one wallet (3 vs 4 fake buyers).
  */

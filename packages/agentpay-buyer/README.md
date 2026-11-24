@@ -79,7 +79,7 @@ Dùng `run setup` để pnpm gọi script của package. Script gửi `registerB
 
 MCP hiện chạy Buyer `auto` qua stdio. Cấu hình khóa hoặc Ethereum V3 keystore ở tiến trình MCP. Có thể gọi `agentpay_status` để xem số dư và luật rồi thử `agentpay_fetch` với URL Seller và `maxCapUsd` nhỏ. [Cấu hình Claude Desktop và bốn tool](../agentpay-mcp/README.md)
 
-## Bàn giao H40 cho D
+## Kiểm thử trang duyệt bằng trình duyệt
 
 Chạy từ gốc repo sau khi build contract bằng Foundry. Anvil cần có trong PATH hoặc được chỉ định qua `ANVIL_BIN`.
 
@@ -94,8 +94,3 @@ Có thể đặt `PLAYWRIGHT_CHROMIUM_EXECUTABLE` trỏ tới Edge hoặc Chrome
 
 Kết quả trên Edge headless và Anvil local. Mở phiên thành công sau khi provider chuyển từ chain ID `1` sang `43113`. Request trả Receipt `PASS`. Sau expiry SDK không gửi thêm Voucher cho phiên cũ. Yêu cầu đóng được ví chính ký riêng và Escrow chuyển sang `CLOSING`. Các ca unit xác nhận timeout đúng 5 phút, listener đóng và token không dùng lại được.
 
-## Kết quả xác nhận bằng MetaMask thật trên Fuji
-
-**Hoãn kiểm thử MetaMask thật trên Fuji.** C7 được bàn giao với kết quả Playwright trên Anvil. Lượt Fuji cần URL Seller, Facilitator và Scorer đang chạy cùng deployment, cùng người giữ ví `buyer-main` để duyệt chữ ký.
-
-Khi chạy, ghi `sessionId` và hash giao dịch `openWithAuthorization`. Xác nhận trên Fuji chain ID `43113` rằng phiên ở trạng thái `OPEN`, `buyer` là ví `buyer-main`, `cap` đúng với màn duyệt và `voucherSigner` khác ví trả tiền. Chỉ lưu ID phiên và hash giao dịch trong phần kết quả.

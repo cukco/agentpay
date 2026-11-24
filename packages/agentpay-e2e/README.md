@@ -1,4 +1,4 @@
-# E2E — D6/D7
+# E2E
 
 Includes D's Scorer, QA fixes, and C's Buyer/Seller SDK + AVAX demo from
 `c/avax-demo` (`f0588de`). These dependencies are integrated on this branch; merging
@@ -75,7 +75,7 @@ FUJI_RPC_URL_1=... VERIFIER_URL=... FACILITATOR_URL=... SCORER_URL=... \
 
 This only checks chain/contracts/service health.
 
-### E1, E2, E4, E9 on real Fuji (D7)
+### E1, E2, E4, E9 on real Fuji
 
 `test/e2e-fuji/` runs against the public services on Fly.io (Seller agent 306, low-score
 Seller agent 337, Verifier + Keeper, Facilitator, Scorer). It is skipped by `pnpm test`

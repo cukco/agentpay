@@ -16,7 +16,7 @@ Mọi dịch vụ (Seller, Verifier, Facilitator, Scorer, Keeper) và Escrow đ�
 Cần Git, Node.js 22.13+ và pnpm 10 (`npm i -g pnpm@10`). Không cần Foundry.
 
 ```bash
-git clone https://github.com/cukco/agentP_demo.git agentpay
+git clone https://github.com/cukco/agentpay.git agentpay
 cd agentpay
 pnpm install --frozen-lockfile
 pnpm agentpay:build
@@ -85,7 +85,7 @@ Chúng tôi đã chạy thật với Claude Code trên Fuji. Các ứng dụng k
 
 Ví agent chưa có luật thì **Escrow không cho mở phiên nào** (lỗi `BuyerNotRegistered`). Bạn (chủ ví) đặt luật để agent **không tiêu quá tay và chỉ mua bên bán uy tín**. Luật nằm trên chain, ví admin phải khác ví agent (Escrow từ chối `AdminIsBuyer`), nên agent không tự nới được, kể cả khi bị prompt injection.
 
-**Cách 1 — một lệnh trong terminal (không cần MetaMask).** Nạp ~0,01 AVAX cho ví agent ([faucet Fuji](https://build.avax.network/console/primary-network/faucet)) để trả gas giao dịch đăng ký, rồi:
+**Đăng ký (một lần, bằng terminal).** Nạp ~0,01 AVAX cho ví agent ([faucet Fuji](https://build.avax.network/console/primary-network/faucet)) để trả gas giao dịch đăng ký, rồi:
 
 ```bash
 pnpm agentpay:rules -- --admin 0xVÍ_CỦA_BẠN --per-session 5 --daily 10 --min-score 30
@@ -95,15 +95,9 @@ pnpm agentpay:rules        # xem luật hiện tại
 - `--admin`: ví của bạn (MetaMask), **khác ví agent**. Chỉ ví admin được sửa luật về sau.
 - `--per-session`: tối đa USDC mỗi phiên (≤ 20) · `--daily`: tối đa USDC mỗi 24 giờ · `--min-score`: điểm uy tín tối thiểu của bên bán (0–100).
 
-**Cách 2 — Dashboard (MetaMask).** Import khóa ví agent (`~/.agentpay/agent-wallet.key`) vào MetaMask, mạng Avalanche Fuji (chain ID 43113, RPC `https://avalanche-fuji-c-chain-rpc.publicnode.com`), rồi:
+Đừng import khóa ví agent vào MetaMask hay trình duyệt để đăng ký: khóa đó chỉ nên nằm trong MCP server (mục 5).
 
-```bash
-pnpm agentpay:dashboard    # mở http://127.0.0.1:5173 (hoặc bản online https://agentpay-dashboard.fly.dev/app)
-```
-
-Tab **Luật người mua** → Kết nối ví (ví agent) → nhập hạn phiên, hạn ngày, điểm tối thiểu, ví admin → **Đăng ký luật** → xác nhận MetaMask.
-
-**Sửa luật về sau** (luôn trên Dashboard, kết nối bằng **ví admin**, nhập địa chỉ ví agent vào ô "Ví người mua" → Xem luật):
+**Sửa luật về sau** trên Dashboard (<https://agentpay-dashboard.fly.dev/app#rules>, hoặc `pnpm agentpay:dashboard` chạy local): kết nối MetaMask bằng **ví admin**, nhập địa chỉ ví agent vào ô "Ví người mua" → Xem luật:
 - **Siết luật** (giảm hạn mức, tăng điểm): có hiệu lực ngay.
 - **Nới luật**: đề xuất, áp dụng sau 24 giờ (có thể hủy trong lúc chờ).
 - **Dừng người mua**: chặn mở phiên mới ngay lập tức. Tab **Theo dõi phiên**: xem từng request PASS/FAIL, số dư, điểm uy tín.

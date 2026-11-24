@@ -1,7 +1,7 @@
 # AgentPay — System Design v0.3
 
 > MVP trên **Avalanche Fuji**, hạn **30/11/2026** (BK Fintech Hackday S15). Cập nhật: 2026-11-17.
-> Tài liệu đi kèm: `AgentPay_VerificationSpec.md` (định dạng Spec, chữ ký, mã lỗi), `AgentPay_ThietKe.md` (điểm uy tín khởi đầu, nguyên tắc kiểm định), `reports/Xác minh kỹ thuật AgentPay.md` (nguồn của các số liệu kỹ thuật), `AgentPay_TomTat.docx` (ý tưởng ban đầu).
+> Tài liệu đi kèm: `AgentPay_VerificationSpec.md` (định dạng Spec, chữ ký, mã lỗi), `docs/XacMinhKyThuat.md` (nguồn của các số liệu kỹ thuật), `docs/MCP.md` (cài đặt và dùng thật trên Fuji).
 > Ký hiệu: **[cần xác minh]** = giả định chưa kiểm tra · **D#** = quyết định đã chốt (§12) · **Q#** = câu hỏi kỹ thuật (§13) · **V#**, **S#** = lỗ hổng (§11).
 >
 > **Cập nhật 2026-11-17 (v0.4):** người mua có **hai chế độ** (§3.3, D37): *Tự động* (ví riêng của agent) và *Duyệt* (ví chính trong MetaMask, người duyệt mỗi phiên, agent chỉ cầm khóa tạm `voucherSigner`). Thêm `voucherSigner` vào tham số phiên, `nonce` và struct `Session`.
@@ -294,7 +294,7 @@ Mọi đường kết thúc phiên (SETTLED, REFUNDED) đều trừ `inFlightByV
 - Script cài đặt (không phải agent) dùng khóa EOA gọi `registerBuyer(admin, policy)` **một lần**. `admin` là ví riêng của chủ agent.
 - Sau đó **chỉ `admin`** sửa được luật, đổi được `admin`, bấm dừng. Admin có thể ký EIP-712 cho dashboard gửi lên, nên không cần có AVAX.
 - **Siết thì có hiệu lực ngay; nới thì chờ 24 giờ** (timelock). Nếu khóa admin bị lộ, chủ agent vẫn còn thời gian phát hiện.
-- EOA chưa đăng ký thì dùng luật mặc định của contract: chỉ giới hạn `cap` ≤ $20. Luật mua mặc định chi tiết hơn (`AgentPay_ThietKe.md` A3) là luật **mềm** của Buyer SDK. Vì vậy hướng dẫn cài đặt bắt buộc bước `registerBuyer` (§6.2): không đăng ký thì không có lớp chặn cứng trước prompt injection.
+- **Escrow v2 (2026-11-24): EOA chưa đăng ký thì không mở được phiên nào** (`BuyerNotRegistered`), và `admin` phải khác ví người mua (`AdminIsBuyer`, cả lúc `registerBuyer` lẫn `proposeAdmin`). Bản v1 từng cho ví chưa đăng ký mở phiên tới $20 mà không có trần ngày. Buyer SDK vẫn có luật **mềm** riêng (trần cap, giá tối đa, domain) để siết thêm.
 
 **Ràng buộc bên bán (luôn bắt buộc, kể cả khi `minScore = 0`).** Nếu không kiểm, ai cũng mở được phiên trả tiền cho ví của mình nhưng khai `sellerAgentId` của một agent khác. Khi đó feedback sẽ ghi vào agent bị mạo danh: hạ điểm đối thủ bằng cách cố tình FAIL, hoặc thổi điểm cho agent mình (V15). Escrow kiểm `scoreAtt`:
 - chữ ký đúng `scorerSigner` (địa chỉ do admin đặt), domain đúng chain và Escrow;
@@ -328,10 +328,7 @@ function _checkAndConsume(address buyer, uint128 amount, uint256 sellerAgentId,
                           ScoreAttestation calldata att) internal {
     BuyerPolicy memory p = buyerPolicy[buyer];
     // _bindSeller(att, seller, sellerAgentId) đã chạy trước hàm này (luôn bắt buộc)
-    if (p.admin == address(0)) {                 // chưa đăng ký → luật mặc định
-        if (amount > DEFAULT_MAX_PER_SESSION) revert OverPerSession();
-        return;
-    }
+    if (p.admin == address(0)) revert BuyerNotRegistered(); // v2: không luật, không phiên
     if (p.paused) revert BuyerPaused();
     if (amount > p.maxPerSession) revert OverPerSession();
     if (p.sellerAllowlistOn && !sellerAllowed[buyer][sellerAgentId]) revert SellerNotAllowed();
@@ -447,7 +444,7 @@ Phân loại "siết / nới" phải đúng cho **từng trường**, không th�
 - Đọc điểm: `getSummary(agentId, [địa chỉ Escrow], "agentpay", "")`. Registry bắt buộc truyền danh sách client, nên chỉ đếm feedback do Escrow ghi, không bị feedback giả từ ví khác làm nhiễu.
 
 **Off-chain, Scorer:**
-- `score = (k·tham_khảo + n·thật) / (k + n)`, trần điểm tham khảo 40, k = 5–10 (`AgentPay_ThietKe.md` A2); Scorer dùng **k = 5** (2026-11-19, trước là 8), `n` = số người mua khác nhau. Bên bán không có dữ liệu ngoài cần ~3 người mua tốt để đạt `minScore` 30. Điểm thật trọng số theo `log(passedAmount)`, có trần cho mỗi người mua (D23).
+- `score = (k·tham_khảo + n·thật) / (k + n)`, trần điểm tham khảo 40, k = 5–10 (thiết kế ban đầu cho phép k = 5–10); Scorer dùng **k = 5** (2026-11-19, trước là 8), `n` = số người mua khác nhau. Bên bán không có dữ liệu ngoài cần ~3 người mua tốt để đạt `minScore` 30. Điểm thật trọng số theo `log(passedAmount)`, có trần cho mỗi người mua (D23).
 - Nguồn tham khảo MVP: lịch sử nhận USDC của `payTo` trên mainnet (qua **Routescan**, không cần key; Glacier dự phòng; Etherscan V2 không có Avalanche ở gói miễn phí, Q8); kết quả Probe; danh sách OFAC và ví lừa đảo.
 - **Ký score attestation** (`ScoreAttestation`, §4.2) hạn tối đa 1 giờ. Escrow **luôn** xác minh khi mở phiên (ràng buộc `agentId` ↔ ví, §5.1.2), kiểm thêm điểm nếu `minScore > 0`. Chỉ ký `wallet` khi trùng ví nhận tiền trong file đăng ký ERC-8004; gắn cờ bit 1 nếu ví nằm trong danh sách OFAC/lừa đảo.
 - **Chống thổi điểm trong MVP** (V13):
@@ -458,7 +455,7 @@ Phân loại "siết / nới" phải đúng cho **từng trường**, không th�
   - Dashboard hiện số **người mua khác nhau** bên cạnh điểm.
   - Sau MVP: loại ví được bên bán nạp tiền, trọng số theo tuổi ví và uy tín người mua.
 - **Probe:** gọi thử endpoint của bên bán theo chu kỳ, kiểm 402 và Spec có hợp lệ không; thỉnh thoảng mua thử.
-- `minScore` mặc định = **30** (D25, đổi 2026-11-19), **thấp hơn** trần điểm tham khảo (40): bên bán uy tín ở nền tảng khác (lịch sử nhận USDC mainnet đã chứng minh sở hữu + Probe) mở được phiên đầu tiên mà không cần dữ liệu AgentPay (chống cold start, `AgentPay_ThietKe.md` A). Bên bán không có dữ liệu ngoài (điểm 0) hoặc chỉ có Probe (5) vẫn bị chặn. Cờ `REFERENCE_ONLY` chưa được contract dùng; làn "phiên nhỏ cho bên bán chỉ có điểm tham khảo" (A3) để sau MVP.
+- `minScore` mặc định = **30** (D25, đổi 2026-11-19), **thấp hơn** trần điểm tham khảo (40): bên bán uy tín ở nền tảng khác (lịch sử nhận USDC mainnet đã chứng minh sở hữu + Probe) mở được phiên đầu tiên mà không cần dữ liệu AgentPay (chống cold start). Bên bán không có dữ liệu ngoài (điểm 0) hoặc chỉ có Probe (5) vẫn bị chặn. Cờ `REFERENCE_ONLY` chưa được contract dùng; làn "phiên nhỏ cho bên bán chỉ có điểm tham khảo" (A3) để sau MVP.
 
 ### 5.5 Seller SDK (middleware cho bên bán)
 
@@ -1010,7 +1007,7 @@ Các câu hỏi cũ đã được thay bằng quyết định: Q9 → D1, Q10 �
 
 ### 13.1 Kết quả xác minh (2026-11-12)
 
-Chi tiết và nguồn: `reports/Xác minh kỹ thuật AgentPay.md`.
+Chi tiết và nguồn: `docs/XacMinhKyThuat.md`.
 
 | # | Câu hỏi | Kết quả | Ảnh hưởng |
 |---|---|---|---|
