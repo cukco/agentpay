@@ -125,7 +125,7 @@ export function Site() {
         <div className="hero-grid" aria-hidden="true" />
         <div className="wrap hero-in">
           <div className="hero-copy">
-            <h1>Secure autopay<br />for AI agents.<br /><span className="red">Pay only when it passes.</span></h1>
+            <h1>Autopay for AI agents.<br /><span className="red">Guarded on-chain.</span></h1>
             <p className="lead">AgentPay là lớp thanh toán an toàn cho AI agent trên x402: khóa USDC một lần cho cả phiên, kiểm định từng kết quả, chỉ trả cho request PASS — và luôn nằm trong luật chi tiêu do con người đặt trên chain.</p>
             <div className="cta">
               <a className="btn btn-red btn-lg" href={APP}>Xem trực tiếp trên Fuji →</a>
