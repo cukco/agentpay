@@ -16,7 +16,8 @@
     "mcp": "node dist/mcp.js",
     "wallet": "node dist/wallet.js",
     "check:agent": "node dist/check.js",
-    "rules": "node dist/rules.js"
+    "rules": "node dist/rules.js",
+    "audit": "node dist/audit.js"
   },
   "dependencies": {
     "@agentpay-demo/seller-avax-price": "workspace:*",
