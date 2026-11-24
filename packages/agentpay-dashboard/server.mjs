@@ -1,4 +1,4 @@
-// Production server for the built Dashboard (no dependencies): serves dist/ and forwards read-only
+// Production server for the showcase page (/) and the built Dashboard (/app) (no dependencies): serves dist/ and forwards read-only
 // /api/verifier/* and /api/scorer/* GET requests to the hosted services (the Verifier sends no CORS headers).
 //   VERIFIER_TARGET=https://agentpay-verifier.fly.dev SCORER_TARGET=https://agentpay-scorer.fly.dev node server.mjs
 import { createServer } from "node:http";
@@ -28,6 +28,9 @@ async function proxy(req, res, prefix) {
 
 async function file(req, res) {
   const url = new URL(req.url, "http://x");
+  // "/" is the showcase page, "/app" (and any unknown path) is the Dashboard.
+  if (url.pathname === "/" || url.pathname === "/site.html") url.pathname = "/site.html";
+  else if (url.pathname === "/app" || url.pathname.startsWith("/app/")) url.pathname = "/index.html";
   let path = normalize(join(root, decodeURIComponent(url.pathname)));
   if (!path.startsWith(root)) { res.writeHead(403).end(); return; }
   try { if ((await stat(path)).isDirectory()) path = join(path, "index.html"); }
