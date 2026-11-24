@@ -160,7 +160,7 @@ function Flow() {
     <svg viewBox="0 0 450 260">
       <path d={path} className="flow-line" />
       <circle r="5" className="flow-dot"><animateMotion dur="5s" repeatCount="indefinite" path={path} /></circle>
-      <circle r="5" className="flow-dot flow-dot-2"><animateMotion dur="5s" begin="2.5s" repeatCount="indefinite" path={path} /></circle>
+      <circle r="5" className="flow-dot flow-dot-2"><animateMotion dur="5s" begin="-2.5s" repeatCount="indefinite" path={path} /></circle>
       {nodes.map((n, i) => <g key={n.t} transform={`translate(${n.x} ${n.y})`}>
         <rect width="100" height="50" rx="2" className={i === 1 ? "flow-node flow-node-key" : "flow-node"} />
         <text x="50" y="22" textAnchor="middle" className="flow-title">{n.t}</text>
