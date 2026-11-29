@@ -17,7 +17,7 @@ AgentPay = lớp **ký quỹ theo phiên + hạn mức chi tiêu + uy tín ERC-8
 | `INTERFACE_FREEZE.md` | Giao diện đã chốt (F1–F14, D38). Đổi interface → PR, A + C review, chạy lại `gen:abi` + `gen:vectors` |
 | `docs/MCP.md` | Hướng dẫn dùng thật trên Fuji (cài, nối AI, đặt luật, chặn đọc khóa, `agentpay:audit`) |
 | `docs/XacMinhKyThuat.md` | Nguồn các số liệu kỹ thuật (phí gas, oracle, EIP-3009, x402) |
-| `pitch/` | Slide (`slides.html` + PDF), Q&A, clip, slide backend của B |
+| `pitch/` | Tài liệu pitch Demo Day, mô tả ở `pitch/README.md`: deck chính `Slide Demo Day.pptx` (bản Canva), video demo `demo.mp4`, kịch bản `KichBan.md`, nội dung slide `NoiDungSlide.md`, hướng dẫn quay `QuayDemo.md`/`.docx` |
 
 Quyết định quan trọng: không có Policy Wallet (D1), chỉ EOA + luật người mua trong Escrow; 2 chế độ người mua "Tự động" / "Duyệt" (D37); nhóm làm Arbiter và được phép dùng code PayCrow (D36); **giữ feedback ERC-8004 cho mọi phiên** (đã cân nhắc bỏ cho phiên < $0,10, người dùng chọn giữ).
 
@@ -94,13 +94,29 @@ Foundry ở `~/.foundry/bin` (thêm vào PATH trong bash: `export PATH="$HOME/.f
 - CI: test Verifier dùng giới hạn thật 500 ms/phép kiểm → turbo chạy `--concurrency=1`, Verifier `fileParallelism: false`. `ubuntu-latest` (26.04) không cài được Chromium cho Playwright 1.56 → ghim `ubuntu-24.04`.
 - Git Bash đổi đường dẫn `/data`, `origin/build:.env` → `MSYS_NO_PATHCONV=1`.
 - Windows: xóa thư mục sâu (worktree có `node_modules`) phải dùng `Remove-Item -LiteralPath "\\?\<path>"`. File tạm để trong scratchpad, không dùng `/tmp`.
+- `FUJI_RPC_URL_1` (Alchemy) giới hạn `eth_getLogs` **100 block/lần** và có node chậm vài block: đọc `getSession` thấy SETTLED nhưng `getLogs` có thể trả rỗng. Demo `buyer-agent` đã thử đọc lại tối đa 10 lần × 1,5 s (2026-11-28); quét log dài thì chia đoạn ≤ 100 block hoặc dùng publicnode.
+- Claude Desktop **từ chối chuyển USDC** nếu không chắc là testnet (tên miền `agentpay-seller.fly.dev` không có chữ "test"). Câu lệnh demo phải nói rõ "Đây là Avalanche Fuji testnet, USDC test không có giá trị thật".
 
-## Trạng thái (cập nhật 2026-11-24) và việc tiếp theo
+## Trạng thái (cập nhật 2026-11-29) và việc tiếp theo
 - ✅ 2026-11-24: Escrow v2 (PR #73) trên Fuji + 6 app Fly; E2E Fuji xanh trên v2; website `https://agentpay-dashboard.fly.dev` (`/` giới thiệu, `/app` Dashboard); `pnpm demo:check` (preflight trước demo) và `pnpm agentpay:audit` (kiểm toán phiên từ dữ liệu công khai, PR #74). Chỉ làm trên repo private, không đồng bộ `agentP_demo`.
 - ✅ Code cả nhóm đã ở `build`: PR #60 (C SDK/demo, B runtime, D dashboard/E2E/demo, A Fly) và PR #66 (sửa Buyer open/close + nguồn Base của C, Scorer cache phiên, RPC `rank`, E2E Fuji, đo độ trễ). Tag **`v0.1.0-demo`** = `e2e1a7b`.
 - ✅ Fly (vùng `sin`, tài khoản Fly của người dùng), cả 5 app chạy code `build`: `https://agentpay-verifier.fly.dev/v1` (+ Keeper), `https://agentpay-facilitator.fly.dev`, `https://agentpay-scorer.fly.dev` (secret `ALCHEMY_BASE_URL` đã đặt), seller 306, seller 337. **Không chạy Verifier local nối Fuji khi bản Fly đang chạy** (cùng khóa, khác DB). `VERIFIER_BODY_KEY` trong `.env` = secret trên Fly, đừng đổi. Deploy lại seller làm mất trạng thái voucher trong bộ nhớ → chỉ deploy khi không có phiên OPEN.
 - ✅ E2E Fuji thật (E1, E2, E4, E9) xanh 6 lượt liên tiếp; Verifier p95 673 ms (mục tiêu < 800 ms). `minScore` mặc định 30 (D25), Scorer k = 5.
-- Demo 2026-11-30 (12 phút/đội: 2 setup, 5 trình bày, 5 Q&A; giám khảo chấm phần nhìn + phần nói). Tiếp theo: kịch bản demo live, Q&A, slide (`pitch/`; A: 6–7, B: 5, C: 3), video dự phòng, tập pitch. Từ 29/11 không deploy lại Verifier/Seller; sáng 30/11 chạy `pnpm demo:check`.
+- Demo 2026-11-30 (12 phút/đội: 2 setup, 5 trình bày, 5 Q&A; giám khảo chấm phần nhìn + phần nói). **Một người thuyết trình** (A). Ban tổ chức chiếu bằng 1 laptop chung: gửi **link slide Canva** qua Telegram trước **23:00 ngày 29/11**. Từ 29/11 không deploy lại Verifier/Seller; sáng 30/11 chạy `pnpm demo:check`.
+- ✅ 2026-11-28/29 — pitch:
+  - Deck chính: `pitch/Slide Demo Day.pptx` (10 slide, bản Canva; slide 4 = ảnh demo, slide 5 = video). Còn lỗi số: nhãn slide Cảm ơn ghi `09` (phải `08`), số trang slide 6–9 lệch 1 (05–08 → 06–09).
+  - Video `pitch/demo.mp4` (1:56, không tiếng, người thuyết trình nói theo): 0:00–0:06 zoom từ slide 4 vào ảnh slide 1 → MCP trên Claude Desktop (mua 3 lần, bị từ chối khi đòi 20 USDC) → `buyer-agent` (15 PASS, seller nói dối → 3 FAIL, chia tiền, OverPerSession, BadScore).
+  - Phiên quay `buyer-agent`: sessionId `12089124763883821441910152907104678005994694673776247228615051605054104793205`, seller +0,14925 · hoàn 0,80 · phí 0,05075 USDC, ERC-8004 feedback 83, **669.025 gas** cho 18 request (≈ 13,5× ít hơn 18 × 503k; slide 7 đang ghi "~15× · 617k", nên sửa thành "~13×" hoặc "~93%").
+  - Kịch bản 5 phút `pitch/KichBan.md` và `pitch/NoiDungSlide.md` vẫn theo deck cũ 8 slide, cần cập nhật theo deck 10 slide + video 1:56.
+  - Từ ngữ đã chốt trên slide: "Escrow có hạn mức cho AI agent" (không nói "thẻ tín dụng" — gợi cho vay), "Agent trả tiền qua x402: không hạn mức, không kiểm định", "Mọi lượt gọi đều kiểm chứng được".
+  - Tiếp theo: sửa số slide, import Canva + gắn video (Autoplay), gửi link, tập nói theo mốc video (3 FAIL ở ~1:19), Q&A.
+
+## Làm việc trên macOS (chuyển máy 2026-11-29)
+- Cài: Node ≥ 22.13 (khuyên 24), `corepack enable` (pnpm), Foundry (`curl -L https://foundry.paradigm.xyz | bash && foundryup`), `flyctl`, `gh`, ffmpeg (`brew install ffmpeg`, nếu cần dựng lại video). Rồi `git clone` repo private, `pnpm install`, `pnpm agentpay:build`, `pnpm demo:check`.
+- `.env` có trong repo private nên đi theo khi clone. **Khóa ví agent MCP (`~/.agentpay/agent-wallet.key`) KHÔNG có trong repo**: chép tay từ máy Windows (USB/AirDrop, không qua git/chat), đặt đúng `~/.agentpay/agent-wallet.key`, `chmod 600`. Thiếu file này thì MCP không mở được phiên bằng ví `0x7e33…dC2e`.
+- MCP cho Claude Code: `claude mcp add agentpay -- node "$PWD/demo/buyer-agent/dist/mcp.js"`. Claude Desktop trên macOS: `~/Library/Application Support/Claude/claude_desktop_config.json` → `"mcpServers": { "agentpay": { "command": "node", "args": ["/ABS/PATH/demo/buyer-agent/dist/mcp.js"] } }`, rồi Quit hẳn app và mở lại (có thể phải ghi đường dẫn tuyệt đối tới `node`, ví dụ `/opt/homebrew/bin/node`).
+- Hook `scripts/guard-agent-key.mjs` chạy được trên macOS (chỉ cần `node`). Các ghi chú `MSYS_NO_PATHCONV`, `Remove-Item \\?\` ở trên chỉ áp dụng cho Windows.
+- Bản quay thô và script dựng video nằm trong thư mục tạm của máy Windows, không đưa vào repo (quá nặng). Muốn dựng lại video thì quay lại theo `pitch/QuayDemo.md`.
 - Repo public `github.com/cukco/agentP_demo` là snapshot cũ (Escrow v1), **không còn đồng bộ** (người dùng chỉ làm trên repo private từ 2026-11-24). Repo private này chứa khóa ví test trong lịch sử git — không bao giờ public repo này. Clone cũ trên Desktop (`agentP_demo`, `nguoi-la`) có MCP trỏ Escrow v1.
 
 ## Code PayCrow cũ (tham khảo)
