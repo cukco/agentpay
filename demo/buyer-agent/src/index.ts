@@ -94,10 +94,17 @@ async function main() {
         }
         if (state !== SessionState.SETTLED) throw new Error("Timed out waiting for Verifier/Keeper settlement");
         const filter = { address: escrow, args: { sessionId }, fromBlock, strict: true as const };
-        const [[open], [close], [payout], entries] = await Promise.all([
+        const readLogs = () => Promise.all([
           publicClient.getLogs({ ...filter, event: opened }), publicClient.getLogs({ ...filter, event: closed }),
           publicClient.getLogs({ ...filter, event: settled }), publicClient.getLogs({ ...filter, event: feedback }),
         ]);
+        // A load-balanced RPC can report SETTLED from one node and serve logs from another that is a few blocks behind.
+        let logs = await readLogs();
+        for (let attempt = 0; attempt < 10 && !(logs[0].length && logs[1].length && logs[2].length); attempt++) {
+          await delay(1500);
+          logs = await readLogs();
+        }
+        const [[open], [close], [payout], entries] = logs;
         if (!open || !close || !payout || close.args.passCount !== 15 || close.args.failCount !== 3) {
           throw new Error("Unexpected settlement events");
         }
