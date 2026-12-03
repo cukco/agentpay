@@ -1,7 +1,7 @@
 /**
  * AgentPay MCP server for the hosted Fuji demo: any MCP client (Claude, Cursor, VS Code Copilot, Gemini CLI, Codex…)
  * pays the AVAX price Seller from the agent wallet, inside the on-chain buyer rules. Speaks MCP over stdio, so
- * nothing but protocol messages goes to stdout. Setup: `pnpm agentpay:wallet`, then see docs/MCP.md.
+ * nothing but protocol messages goes to stdout. Setup: `pnpm agentpay:wallet`, then see the Quick start in README.md.
  */
 import { homedir } from "node:os";
 import { join } from "node:path";

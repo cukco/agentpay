@@ -220,7 +220,7 @@ export function Site() {
             <h3>Cài xong thì nhắn cho AI:</h3>
             <blockquote>“Dùng agentpay mua giá AVAX 3 lần, tính trung bình và tổng tiền đã trả.”</blockquote>
             <p>Mỗi lần gọi tốn 0,01 USDC, và giá nào cũng được so với Chainlink trước khi tính tiền.</p>
-            <a className="btn btn-ghost" href={`${REPO}/blob/main/docs/MCP.md`} target="_blank" rel="noreferrer">Hướng dẫn đầy đủ ↗</a>
+            <a className="btn btn-ghost" href={`${REPO}#quick-start`} target="_blank" rel="noreferrer">Hướng dẫn đầy đủ ↗</a>
           </div>
         </div>
       </Section>

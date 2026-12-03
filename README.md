@@ -4,7 +4,7 @@
 
 Team **GlobalHost** · BK Fintech Hackday S15 / Avalanche Unihack (Nov 2026) · [Tiếng Việt](README.vi.md)
 
-🌐 **Website:** <https://agentpay-dashboard.fly.dev> · **Live dashboard:** <https://agentpay-dashboard.fly.dev/app> · 🎬 **Demo video:** [`pitch/demo.mp4`](pitch/demo.mp4) (1:56)
+🌐 **Website:** <https://agentpay-dashboard.fly.dev> · **Live dashboard:** <https://agentpay-dashboard.fly.dev/app>
 
 ## The problem
 
@@ -25,7 +25,7 @@ Giving an AI agent a wallet is scary. With x402 an agent can pay for an API call
 
 ## Demo
 
-The [demo video](pitch/demo.mp4) shows a real Fuji session:
+The Demo Day run on Avalanche Fuji (30 Nov 2026):
 
 1. **Claude Desktop with an AgentPay wallet** opens a 1 USDC session, buys the AVAX price 3 times and closes the session. Asked to open a 20 USDC session, it is refused by the 5 USDC per-session rule.
 2. **An automated buyer agent** makes 18 requests to seller #306: 15 PASS, then the seller starts quoting 20% above Chainlink and the last 3 FAIL with `ORACLE_DEVIATION` and are not charged.
@@ -54,9 +54,9 @@ Verifier closes ──▶ dispute window ──▶ Keeper finalizes: seller gets
 
 Why Avalanche: sub-second finality on the C-Chain, full EVM tooling (Solidity, Foundry, viem), native Circle USDC with EIP-3009, and Chainlink AVAX/USD plus the ERC-8004 registries already deployed.
 
-Full design: [AgentPay_SystemDesign.md](AgentPay_SystemDesign.md) · 402 format and verification spec: [AgentPay_VerificationSpec.md](AgentPay_VerificationSpec.md) · frozen interfaces: [INTERFACE_FREEZE.md](INTERFACE_FREEZE.md) (design docs are in Vietnamese).
+## Quick start
 
-## Quick start (5 minutes, no Foundry, no `.env`)
+About 5 minutes; no Foundry and no `.env` needed.
 
 Requires Git, Node.js ≥ 22.13 and pnpm 10 (`npm i -g pnpm@10`).
 
@@ -86,7 +86,7 @@ claude mcp add agentpay -- node <path to mcp.js printed by agentpay:wallet>
 - *"Open an agentpay session with a 20 USDC cap"* → rejected on-chain: `OverPerSession`.
 - *"Buy from https://agentpay-low-seller.fly.dev/v1/price/AVAX"* → rejected: `BadScore`, nothing spent.
 
-Other clients (Cursor, VS Code Copilot, Gemini CLI, Codex CLI): [docs/MCP.md](docs/MCP.md). Audit any session: `pnpm agentpay:audit -- --public <sessionId>`.
+Cursor, VS Code Copilot, Gemini CLI and Codex CLI use the same command (`node …/mcp.js`) in their MCP settings. Audit any session: `pnpm agentpay:audit -- --public <sessionId>`.
 
 ## Build and test
 
@@ -100,7 +100,7 @@ cd contracts && forge build && forge test && cd ..     # 414 contract tests (uni
 pnpm turbo run test --filter='./packages/agentpay-*' --filter='./demo/*'
 ```
 
-Running the services or the Fuji end-to-end tests needs your own test wallets: copy `.env.example` to `.env` and fill it in. See [packages/agentpay-e2e](packages/agentpay-e2e/README.md) and [demo/](demo/README.md).
+Running the services or the Fuji end-to-end tests needs your own test wallets: copy `.env.example` to `.env` and fill it in, then `pnpm --filter @agentpay/e2e test:fuji`.
 
 ## Repository layout
 
@@ -118,7 +118,6 @@ packages/agentpay-dashboard   website + dashboard (buyer rules, live sessions)
 packages/agentpay-e2e         end-to-end tests on Anvil and Fuji
 demo/                         AVAX price seller and buyer agent used in the demo
 deploy/                       Fly.io and Docker Compose deployment
-pitch/                        Demo Day deck, demo video, Q&A
 ```
 
 ## Team GlobalHost

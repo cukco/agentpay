@@ -1,4 +1,4 @@
-// Interfaces are frozen in @agentpay/core (types, eip712, hash, api); see INTERFACE_FREEZE.md.
+// Interfaces are frozen in @agentpay/core (types, eip712, hash, api).
 export const COMPONENT = "@agentpay/buyer" as const;
 export * from "./buyer.js";
 export * from "./store.js";

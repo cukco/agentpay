@@ -1,0 +1,63 @@
+{
+  "specVersion": "agentpay-verify/0.2",
+  "serviceType": "price-feed",
+  "verifier": {
+    "address": "0xVERIFIER_SIGNER",
+    "endpoint": "https://verify.agentpay.example/v1"
+  },
+  "delivery": {
+    "contentType": "application/json",
+    "maxBytes": 65536
+  },
+  "checks": [
+    {
+      "id": "schema",
+      "type": "json-schema",
+      "schema": {
+        "type": "object",
+        "required": [
+          "symbol",
+          "price",
+          "timestamp"
+        ],
+        "properties": {
+          "symbol": {
+            "type": "string"
+          },
+          "price": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "timestamp": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "id": "symbol",
+      "type": "equals",
+      "field": "/symbol",
+      "value": "AVAX"
+    },
+    {
+      "id": "fresh",
+      "type": "freshness",
+      "field": "/timestamp",
+      "unit": "unix-s",
+      "maxAgeSec": 60
+    },
+    {
+      "id": "oracle",
+      "type": "oracle-deviation",
+      "field": "/price",
+      "oracle": {
+        "kind": "chainlink",
+        "chainId": 43114,
+        "feed": "0x0A77230d17318075983913bC2145DB16C7366156"
+      },
+      "maxDeviationBps": 200
+    }
+  ],
+  "passRule": "all"
+}

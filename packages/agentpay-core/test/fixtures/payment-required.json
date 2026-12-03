@@ -1,0 +1,41 @@
+{
+  "x402Version": 2,
+  "resource": {
+    "url": "https://seller.example/v1/price/AVAX"
+  },
+  "accepts": [
+    {
+      "scheme": "agentpay-session",
+      "network": "eip155:43113",
+      "asset": "0x5425890298aed601595a70AB815c96711a31Bc65",
+      "amount": "10000",
+      "payTo": "0xSESSION_ESCROW_CONTRACT",
+      "maxTimeoutSeconds": 120,
+      "extra": {
+        "name": "USD Coin",
+        "version": "2"
+      }
+    }
+  ],
+  "extensions": {
+    "agentpay": {
+      "version": "0.2",
+      "session": {
+        "contract": "0xSESSION_ESCROW_CONTRACT",
+        "chainId": 43113,
+        "seller": "0xSELLER_WALLET",
+        "sellerAgentId": "12",
+        "pricePerRequest": "10000",
+        "minCap": "500000",
+        "maxCap": "20000000",
+        "defaultExpirySec": 3600,
+        "maxExpirySec": 86400,
+        "deliveryDeadlineSec": 10,
+        "challengeWindowSec": 300
+      },
+      "verificationSpec": {
+        "...": "xem §3"
+      }
+    }
+  }
+}
