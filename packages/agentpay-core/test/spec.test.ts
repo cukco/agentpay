@@ -2,12 +2,11 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { parsePaymentRequired, validateSpec, validateTerms, ZERO_HASH } from "../src/index.js";
 
-// Exercise the published examples directly, substituting only their address placeholders.
-const doc = readFileSync(new URL("../../../AgentPay_VerificationSpec.md", import.meta.url), "utf8");
-const examples = [...doc.matchAll(/^```json\r?\n([\s\S]*?)\r?\n```/gm)];
+// Exercise the reference 402 and spec examples, substituting only their address placeholders.
+const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
 const address = "0x" + "11".repeat(20);
-const spec = JSON.parse(examples[1]![1]!.replace("0xVERIFIER_SIGNER", address));
-const payment = JSON.parse(examples[0]![1]!.replace(/0x(?:SESSION_ESCROW_CONTRACT|SELLER_WALLET)/g, address));
+const spec = JSON.parse(fixture("verification-spec.json").replace("0xVERIFIER_SIGNER", address));
+const payment = JSON.parse(fixture("payment-required.json").replace(/0x(?:SESSION_ESCROW_CONTRACT|SELLER_WALLET)/g, address));
 payment.extensions.agentpay.verificationSpec = spec;
 const [accept] = payment.accepts;
 const terms = payment.extensions.agentpay.session;

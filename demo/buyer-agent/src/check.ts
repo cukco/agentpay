@@ -89,5 +89,5 @@ else {
 const width = Math.max(...rows.map(([, item]) => item.length));
 for (const [ok, item, detail] of rows) console.log(`${ok ? "✅" : "❌"} ${item.padEnd(width)}  ${detail}`);
 const failed = rows.filter(([ok]) => !ok).length;
-console.log(failed ? `\n${failed} mục chưa sẵn sàng.` : "\nSẵn sàng: nối MCP vào AI theo docs/MCP.md.");
+console.log(failed ? `\n${failed} mục chưa sẵn sàng.` : "\nSẵn sàng: nối MCP vào AI theo README (mục Quick start).");
 process.exitCode = failed ? 1 : 0;

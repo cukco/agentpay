@@ -21,7 +21,7 @@ console.log(`
    ${FAUCETS.usdc}
    Tùy chọn ~0,05 AVAX (chỉ cần khi đặt luật trên Dashboard): ${FAUCETS.avax}
 2) Kiểm tra:  pnpm agentpay:check
-3) Nối vào AI (xem docs/MCP.md cho Cursor, VS Code, Gemini CLI, Codex):
+3) Nối vào AI (Cursor, VS Code, Gemini CLI, Codex dùng cùng lệnh node … mcp.js):
    claude mcp add agentpay -- node ${server}
    JSON chung:  { "mcpServers": { "agentpay": { "command": "node", "args": ["${server}"] } } }
 4) Hỏi AI:  Dùng agentpay mua giá AVAX từ ${PUBLIC_DEFAULTS.SELLER_URL}
