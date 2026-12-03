@@ -40,7 +40,7 @@ export async function loadEnv(): Promise<NodeJS.ProcessEnv> {
   if (!env.AGENTPAY_AGENT_KEY && !env.AGENTPAY_KEYSTORE_PATH) {
     const file = walletFile(env);
     const saved = existsSync(file) ? (await readFile(file, "utf8")).trim() : undefined;
-    // Order: explicit env → wallet created by `agentpay:wallet` → team .env buyer-auto (private repo only).
+    // Order: explicit env → wallet created by `agentpay:wallet` → BUYER_AUTO_PRIVATE_KEY from a local .env.
     const key = isKey(saved) ? saved : env.BUYER_AUTO_PRIVATE_KEY;
     if (isKey(key)) env.AGENTPAY_AGENT_KEY = key;
   }

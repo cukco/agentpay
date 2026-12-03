@@ -2,6 +2,8 @@ node_modules/
 dist/
 .turbo/
 .env
+.env.*
+!.env.example
 *.log
 
 # Foundry
@@ -30,3 +32,8 @@ deployments/local.json
 *.db-shm
 *.db-wal
 packages/agentpay-dashboard/dist-fly/
+
+# Local notes and editor/media files (not part of the project)
+CLAUDE.md
+.idea/
+/*.mp4

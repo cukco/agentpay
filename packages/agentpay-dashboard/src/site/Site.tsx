@@ -3,7 +3,7 @@ import { createClient, loadConfig } from "../client.js";
 import { sessionsFrom, totalsFrom, type Totals } from "../summary.js";
 
 const APP = import.meta.env.DEV ? "/" : "/app";
-const REPO = "https://github.com/cukco/agentP_demo";
+const REPO = "https://github.com/cukco/agentpay";
 const ESCROW = "0x08708b61D2B8b28F141CAAAc82D04894B8611012";
 
 function Mark({ size = 26 }: { size?: number }) {

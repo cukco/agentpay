@@ -1094,6 +1094,8 @@ Dashboard chiếu song song: dòng thời gian phiên, bộ đếm PASS/FAIL, s�
 
 ## 15. Tái sử dụng từ PayCrow
 
+> Ghi chú 12/2026: sau khi phần tương ứng được viết lại trong `packages/agentpay-*`, các package PayCrow gốc (`packages/core`, `escrow-client`, `mcp-server`, `trust`, `verification`, `x402-bridge`, `agentkit-plugin`) đã được gỡ khỏi repo. Bảng dưới giữ lại để ghi nguồn; mã gốc xem ở [PayCrow](https://github.com/michu5696/paycrow).
+
 | Thành phần AgentPay | Lấy từ PayCrow | Phải sửa |
 |---|---|---|
 | `AgentPaySessionEscrow` | `contracts/src/PayCrowEscrow.sol` (fee, limits, test) | Đổi sang phiên: Voucher + SessionVerdict, CLOSING/CHALLENGED, equivocation, VerifierRegistry, trần tiền đang chờ, push có fallback pull, luật người mua |

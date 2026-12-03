@@ -1,138 +1,139 @@
-# AgentPay — không đạt thì không trả, cho AI agent
+# AgentPay — AI agents only pay for results that pass verification
 
-**Nhóm GlobalHost · BK Fintech Hackday S15 · chạy thật trên Avalanche Fuji**
+**Session escrow + on-chain spending rules + ERC-8004 reputation for AI agents paying over [x402](https://www.x402.org), live on Avalanche Fuji.**
 
-🌐 **Website:** <https://agentpay-dashboard.fly.dev> · **Dashboard trực tiếp:** <https://agentpay-dashboard.fly.dev/app>
+Team **GlobalHost** · BK Fintech Hackday S15 / Avalanche Unihack (Nov 2026) · [Tiếng Việt](README.vi.md)
 
-AgentPay cho AI agent tự trả tiền khi gọi API trả phí (x402), nhưng **chỉ trả cho kết quả đạt kiểm định** và **luôn nằm trong luật chi tiêu do con người đặt trên chain**.
+🌐 **Website:** <https://agentpay-dashboard.fly.dev> · **Live dashboard:** <https://agentpay-dashboard.fly.dev/app> · 🎬 **Demo video:** [`pitch/demo.mp4`](pitch/demo.mp4) (1:56)
 
-- **Ký quỹ theo phiên:** khóa USDC một lần, mỗi request trả bằng Voucher ký off-chain. 18 request chỉ cần 3 giao dịch (~0,66M gas, ít hơn ~93% so với ký quỹ từng lệnh).
-- **Kiểm định từng kết quả:** Verifier kiểm mọi phản hồi (ví dụ so giá với Chainlink) và ký Receipt. PASS mới tính tiền, FAIL là 0 đồng; Keeper tự chốt phiên và hoàn phần thừa.
-- **Luật chi tiêu on-chain:** hạn mức mỗi phiên, mỗi ngày, điểm uy tín tối thiểu của bên bán, nút dừng khẩn cấp. Agent không tự nới được, kể cả khi bị prompt injection.
-- **Uy tín ERC-8004:** mỗi phiên ghi feedback on-chain; Scorer chấm điểm 0–100 để agent chọn bên bán đáng tin.
-- **Mọi AI dùng được qua MCP:** Claude, Cursor, VS Code Copilot, Gemini CLI, Codex CLI…
+## The problem
 
-## Bản demo đang chạy
+Giving an AI agent a wallet is scary. With x402 an agent can pay for an API call in one HTTP round trip, but:
 
-| | |
+- **A prompt injection can empty the wallet**, and blockchain payments cannot be reversed.
+- **The agent pays first, even for wrong data**: nobody checks the response and nobody refunds.
+- **Escrowing every request is too expensive**: about 3 cents of gas to protect a 1-cent API call.
+
+## What AgentPay does
+
+- **Session escrow.** The agent locks USDC once per session and pays each request with an off-chain signed voucher. 18 requests settle in **3 transactions** (open, close, finalize): 669k gas measured on Fuji versus ~9.05M for 18 individual escrows (**~13× less gas**).
+- **Verify, then pay.** A Verifier checks every response against a spec (for example the AVAX/USD quote against Chainlink) and signs an EIP-712 receipt. Only PASS results are paid; FAIL costs the buyer nothing. A Keeper finalizes the session and refunds the rest.
+- **Spending rules on-chain.** A human sets limits per session, per day and a minimum seller reputation, plus an emergency pause. The agent cannot loosen them, even under prompt injection. Loosening takes effect only after 24 hours.
+- **ERC-8004 reputation.** Every session writes feedback to the ERC-8004 Reputation Registry; a Scorer turns it into a 0–100 score so agents pick trustworthy sellers.
+- **Auditable without trusting the team.** `pnpm agentpay:audit -- --public <sessionId>` re-checks every receipt signature, the Merkle root committed on-chain, the money split and the Chainlink rounds from public data only.
+- **Works with any AI via MCP**: Claude, Cursor, VS Code Copilot, Gemini CLI, Codex CLI.
+
+## Demo
+
+The [demo video](pitch/demo.mp4) shows a real Fuji session:
+
+1. **Claude Desktop with an AgentPay wallet** opens a 1 USDC session, buys the AVAX price 3 times and closes the session. Asked to open a 20 USDC session, it is refused by the 5 USDC per-session rule.
+2. **An automated buyer agent** makes 18 requests to seller #306: 15 PASS, then the seller starts quoting 20% above Chainlink and the last 3 FAIL with `ORACLE_DEVIATION` and are not charged.
+3. **Settlement:** seller +0.14925 USDC, buyer refund 0.80 USDC, fee 0.05075 USDC, ERC-8004 feedback 83. Prompt-injection attempts are rejected on-chain (`OverPerSession`, `BadScore`).
+
+### Live deployment (Avalanche Fuji, chain 43113)
+
+| Component | Endpoint |
 |---|---|
-| Website · Dashboard (luật người mua, theo dõi phiên) | <https://agentpay-dashboard.fly.dev> · <https://agentpay-dashboard.fly.dev/app> |
-| Seller AVAX (agent ERC-8004 #306) | `https://agentpay-seller.fly.dev/v1/price/AVAX` |
-| Seller điểm thấp (#337, để thấy `BadScore`) | `https://agentpay-low-seller.fly.dev/v1/price/AVAX` |
+| Website · Dashboard (buyer rules, live session view) | <https://agentpay-dashboard.fly.dev> · <https://agentpay-dashboard.fly.dev/app> |
+| Seller: AVAX price API (ERC-8004 agent #306) | `https://agentpay-seller.fly.dev/v1/price/AVAX` |
+| Low-reputation seller (#337, triggers `BadScore`) | `https://agentpay-low-seller.fly.dev/v1/price/AVAX` |
 | Verifier (+ Keeper) · Facilitator · Scorer | `https://agentpay-verifier.fly.dev/v1` · `https://agentpay-facilitator.fly.dev` · `https://agentpay-scorer.fly.dev` |
-| Escrow (đã verify) | [`0x08708b61D2B8b28F141CAAAc82D04894B8611012`](https://testnet.snowtrace.io/address/0x08708b61D2B8b28F141CAAAc82D04894B8611012) |
+| `AgentPaySessionEscrow` (verified) | [`0x08708b61D2B8b28F141CAAAc82D04894B8611012`](https://testnet.snowtrace.io/address/0x08708b61D2B8b28F141CAAAc82D04894B8611012) |
 
-Gọi Seller không kèm thanh toán sẽ nhận HTTP 402 có Spec kiểm định.
+Calling the seller without payment returns HTTP 402 with the verification spec.
 
-## Bắt đầu nhanh (5 phút, không cần Foundry hay `.env`)
+## How it works
 
-Cần Git, Node.js 22.13+, pnpm 10 (`npm i -g pnpm@10`).
+```
+Agent ──402──────────▶ Seller      (price + verification spec)
+Agent ──open session─▶ Escrow      (checks buyer rules + seller reputation, locks USDC)
+Agent ──voucher──────▶ Verifier ──▶ Seller ──▶ Verifier checks ──▶ signed receipt PASS / FAIL
+Verifier closes ──▶ dispute window ──▶ Keeper finalizes: seller gets PASS amount, buyer gets the rest, ERC-8004 feedback
+```
 
-**1. Cài và tạo ví agent**
+Why Avalanche: sub-second finality on the C-Chain, full EVM tooling (Solidity, Foundry, viem), native Circle USDC with EIP-3009, and Chainlink AVAX/USD plus the ERC-8004 registries already deployed.
+
+Full design: [AgentPay_SystemDesign.md](AgentPay_SystemDesign.md) · 402 format and verification spec: [AgentPay_VerificationSpec.md](AgentPay_VerificationSpec.md) · frozen interfaces: [INTERFACE_FREEZE.md](INTERFACE_FREEZE.md) (design docs are in Vietnamese).
+
+## Quick start (5 minutes, no Foundry, no `.env`)
+
+Requires Git, Node.js ≥ 22.13 and pnpm 10 (`npm i -g pnpm@10`).
 
 ```bash
-git clone https://github.com/cukco/agentpay.git agentpay && cd agentpay
+git clone https://github.com/cukco/agentpay.git && cd agentpay
 pnpm install --frozen-lockfile
 pnpm agentpay:build
-pnpm agentpay:wallet     # tạo ví agent (lưu ở ~/.agentpay/agent-wallet.key, chỉ dùng testnet), in địa chỉ ví
+pnpm agentpay:wallet     # creates a testnet-only agent wallet in ~/.agentpay/agent-wallet.key and prints its address
 ```
 
-**2. Nạp tiền test cho ví agent**
-- **USDC ≥ 1** tại [faucet.circle.com](https://faucet.circle.com) (chọn Avalanche Fuji) — để agent trả tiền.
-- **~0,01 AVAX** tại [faucet Fuji](https://build.avax.network/console/primary-network/faucet) — trả gas đăng ký luật ở bước 3.
-
-**3. Con người đặt luật chi tiêu cho agent (bắt buộc)**
+Fund the agent wallet with **≥ 1 test USDC** ([faucet.circle.com](https://faucet.circle.com), Avalanche Fuji) and **~0.01 AVAX** ([Fuji faucet](https://build.avax.network/console/primary-network/faucet)), then let a human set the spending rules:
 
 ```bash
-pnpm agentpay:rules -- --admin 0xVÍ_CỦA_BẠN --per-session 5 --daily 10 --min-score 30
-pnpm agentpay:rules      # xem luật hiện tại
-pnpm agentpay:check      # phải ra "Sẵn sàng"
+pnpm agentpay:rules -- --admin 0xYOUR_WALLET --per-session 5 --daily 10 --min-score 30
+pnpm agentpay:check      # must print "Sẵn sàng" (ready)
 ```
 
-| Tham số | Ý nghĩa |
-|---|---|
-| `--admin` | Ví của bạn (MetaMask), **khác ví agent**. Chỉ ví admin được sửa luật về sau. |
-| `--per-session` | Tối đa USDC mỗi phiên (≤ 20) |
-| `--daily` | Tối đa USDC mỗi 24 giờ |
-| `--min-score` | Điểm uy tín tối thiểu của bên bán (0–100) |
+`--admin` must be a different wallet from the agent (for example MetaMask); only it can change the rules later. Without rules the escrow refuses to open sessions (`BuyerNotRegistered`).
 
-Chưa đặt luật thì Escrow không cho mở phiên nào (`BuyerNotRegistered`), và ví admin phải khác ví agent (`AdminIsBuyer`). Sửa luật về sau bằng MetaMask của ví admin trên Dashboard (bước 5).
-
-**4. Nối vào AI và thử**
+Connect the MCP server to your AI and try it:
 
 ```bash
-claude mcp add agentpay -- node <đường dẫn mcp.js mà agentpay:wallet in ra>
-claude
+claude mcp add agentpay -- node <path to mcp.js printed by agentpay:wallet>
 ```
 
-- *"Dùng agentpay mua giá AVAX từ https://agentpay-seller.fly.dev/v1/price/AVAX và cho tôi xem receipt"* → Receipt **PASS**, 0,01 USDC.
-- *"Mở phiên agentpay hạn mức 20 USDC"* → Escrow chặn on-chain: `rule: OverPerSession` (luật chỉ cho 5 USDC/phiên).
-- *"Mua từ https://agentpay-low-seller.fly.dev/v1/price/AVAX"* → bị luật chặn: `rule: BadScore`, không mất đồng nào.
-- *"Đóng phiên agentpay và kiểm tra ví"* → Keeper chốt, phần thừa hoàn về ví.
+- *"Use agentpay to buy the AVAX price from https://agentpay-seller.fly.dev/v1/price/AVAX and show me the receipt"* → receipt **PASS**, 0.01 USDC.
+- *"Open an agentpay session with a 20 USDC cap"* → rejected on-chain: `OverPerSession`.
+- *"Buy from https://agentpay-low-seller.fly.dev/v1/price/AVAX"* → rejected: `BadScore`, nothing spent.
 
-Cấu hình cho Cursor, VS Code Copilot, Gemini CLI, Codex CLI: [docs/MCP.md](docs/MCP.md#2-nối-vào-ai).
+Other clients (Cursor, VS Code Copilot, Gemini CLI, Codex CLI): [docs/MCP.md](docs/MCP.md). Audit any session: `pnpm agentpay:audit -- --public <sessionId>`.
 
-**5. Theo dõi và quản lý trên Dashboard**
+## Build and test
+
+Requires Node.js ≥ 22.13, pnpm 10.30.3 and Foundry 1.9.0 (`forge`, `anvil` on PATH).
 
 ```bash
-pnpm agentpay:dashboard  # mở http://127.0.0.1:5173 (hoặc dùng bản online: https://agentpay-dashboard.fly.dev/app)
-```
-
-- **Luật người mua:** nhập địa chỉ ví agent → Xem luật. Kết nối **ví admin** để **siết luật** (hiệu lực ngay), **đề xuất nới luật** (áp dụng sau 24 giờ) hoặc **dừng người mua** khẩn cấp.
-- **Theo dõi phiên:** chọn session ID → từng request PASS/FAIL, số dư hai bên, điểm uy tín bên bán, giao dịch on-chain có link Snowtrace.
-
-**6. Tự kiểm toán, không cần tin đội AgentPay**
-
-```bash
-pnpm agentpay:audit                          # phiên mới nhất của ví agent: chữ ký Verifier, gốc Merkle on-chain, round Chainlink, tự chấm lại
-pnpm agentpay:audit -- --public <sessionId>  # chỉ dữ liệu công khai, ai cũng chạy được
-```
-
-Chi tiết từng bước: [docs/MCP.md](docs/MCP.md#6-tự-kiểm-toán-một-phiên-không-cần-tin-đội-agentpay). Trước buổi demo: `pnpm demo:check` kiểm toàn bộ dịch vụ, RPC, Chainlink, số dư ví vận hành và luật.
-
-## Cách hoạt động
-
-```
-Agent ──402──▶ Seller            (báo giá + Spec kiểm định)
-Agent ──mở phiên──▶ Escrow        (kiểm luật người mua + điểm uy tín, khóa USDC)
-Agent ──Voucher──▶ Verifier ──▶ Seller ──▶ Verifier kiểm ──▶ Receipt PASS/FAIL
-Verifier đóng phiên ──▶ cửa sổ khiếu nại ──▶ Keeper chốt: Seller nhận phần PASS, Agent được hoàn phần dư, feedback ERC-8004
-```
-
-Chi tiết thiết kế: [AgentPay_SystemDesign.md](AgentPay_SystemDesign.md) · định dạng 402 và Spec: [AgentPay_VerificationSpec.md](AgentPay_VerificationSpec.md).
-
-## Dành cho nhà phát triển: build và test toàn bộ
-
-Cần Git, Node.js 22.13 trở lên, pnpm 10.30.3 và Foundry 1.9.0. Thêm `forge` và `anvil` vào PATH. Playwright cần Chromium hoặc một bản Chrome/Edge đã cài.
-
-Chạy các lệnh sau bằng PowerShell.
-
-```powershell
-git clone https://github.com/cukco/agentpay.git agentpay
-Set-Location agentpay
 git submodule update --init --recursive
 git clone --depth 1 --branch v1.17.0 https://github.com/foundry-rs/forge-std contracts/lib/forge-std
 pnpm install --frozen-lockfile
-forge build --root contracts
-pnpm --filter @agentpay-demo/buyer-agent... --filter @agentpay/mcp... build
+cd contracts && forge build && forge test && cd ..     # 414 contract tests (unit, fuzz, invariant)
+pnpm turbo run test --filter='./packages/agentpay-*' --filter='./demo/*'
 ```
 
-Clone `forge-std` ở lần thiết lập đầu tiên. Trên Windows có thể dùng `pnpm.cmd` nếu PowerShell chặn `pnpm.ps1`. Dùng `ANVIL_BIN` nếu Anvil nằm ngoài PATH. Các bài test SDK khởi tạo ví và Escrow Anvil riêng. Chạy các bộ kiểm thử Seller, Buyer, MCP và demo.
+Running the services or the Fuji end-to-end tests needs your own test wallets: copy `.env.example` to `.env` and fill it in. See [packages/agentpay-e2e](packages/agentpay-e2e/README.md) and [demo/](demo/README.md).
 
-```powershell
-pnpm --filter @agentpay/core --filter @agentpay/seller --filter @agentpay/buyer --filter @agentpay/mcp --filter @agentpay-demo/seller-avax-price --filter @agentpay-demo/buyer-agent test
+## Repository layout
+
+```
+contracts/                    AgentPaySessionEscrow + BuyerRules library (Solidity, Foundry)
+packages/agentpay-core        types, EIP-712, hashing, Merkle, ABI, addresses
+packages/agentpay-verifier    relay + 6 verification types, receipts, checkpoints, closer
+packages/agentpay-keeper      finalizes sessions and refunds after expiry
+packages/agentpay-facilitator x402 facilitator (/supported /verify /settle)
+packages/agentpay-seller      seller SDK (x402 middleware)
+packages/agentpay-buyer       buyer SDK: auto mode and human-approve mode (MetaMask)
+packages/agentpay-mcp         MCP server for any AI client
+packages/agentpay-scorer      ERC-8004 reputation scoring (0–100)
+packages/agentpay-dashboard   website + dashboard (buyer rules, live sessions)
+packages/agentpay-e2e         end-to-end tests on Anvil and Fuji
+demo/                         AVAX price seller and buyer agent used in the demo
+deploy/                       Fly.io and Docker Compose deployment
+pitch/                        Demo Day deck, demo video, Q&A
 ```
 
-Để kiểm riêng trang duyệt bằng trình duyệt, xem [lệnh Playwright của Buyer](packages/agentpay-buyer/README.md#kiểm-thử-trang-duyệt-bằng-trình-duyệt). Để chạy hai process demo với môi trường đã cấu hình, xem [kịch bản AVAX](demo/README.md).
+## Team GlobalHost
 
-Tự chạy Buyer hoặc E2E trên Fuji với ví riêng: `Copy-Item .env.example .env`, điền khóa ví test, rồi `pnpm --filter @agentpay/e2e test:fuji` ([E2E](packages/agentpay-e2e/README.md)) hoặc demo ở [kịch bản AVAX](demo/README.md).
+| Role | Scope |
+|---|---|
+| Contracts + tech lead | Escrow, buyer rules, deployment, audit tooling |
+| Backend | Verifier, Facilitator, infrastructure |
+| SDK | core, seller/buyer SDK, MCP, approve mode, demo |
+| Product / QA | Scorer, dashboard, end-to-end tests, pitch |
 
-## Tích hợp SDK
+Individual contributions are in the [commit history](https://github.com/cukco/agentpay/graphs/contributors).
 
-- [Seller trong 5 dòng với Hono](packages/agentpay-seller/README.md).
-- [Buyer `auto`, `approve`, đăng ký chính sách và cài đặt an toàn](packages/agentpay-buyer/README.md).
-- [MCP cho mọi AI: cài trong 5 phút](docs/MCP.md) · [chi tiết tool MCP](packages/agentpay-mcp/README.md).
+## Built on PayCrow
 
-## Dựa trên PayCrow (MIT)
+AgentPay started as a fork of [PayCrow](https://github.com/michu5696/paycrow) by Miguel Castellano (MIT). The original PayCrow contracts are kept in `contracts/src/PayCrow*.sol` with their MIT headers. Released under the [MIT License](LICENSE).
 
-AgentPay kế thừa PayCrow của Miguel Castellano. Các contract PayCrow gốc nằm trong `contracts/src/PayCrow*.sol` và giữ nguyên thông báo SPDX MIT. Các package PayCrow gốc tiếp tục khai báo MIT trong metadata. [Mã nguồn PayCrow](https://github.com/michu5696/paycrow) · [Thông báo giấy phép của tác giả](https://dev.to/michu5696/add-escrow-protection-to-any-x402-agent-payment-in-5-minutes-1n0b)
+> Prototype on Avalanche Fuji testnet with test USDC. Not audited; not for real funds.

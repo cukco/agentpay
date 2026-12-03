@@ -4,7 +4,7 @@ import { useNow } from "../hooks.js";
 import { money, short } from "../model.js";
 import { EVENT_LABEL, STATE_LABEL, ago, daily, sessionsFrom, totalsFrom, type SessionRow } from "../summary.js";
 
-const REPO = "https://github.com/cukco/agentP_demo";
+const REPO = "https://github.com/cukco/agentpay";
 
 export function Overview({ client, openSession, go }: { client: DashboardClient; openSession: (id: string) => void; go: (tab: string) => void }) {
   const [events, setEvents] = useState<ChainEvent[]>();

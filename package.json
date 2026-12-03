@@ -1,8 +1,8 @@
 {
-  "name": "paycrow",
+  "name": "agentpay",
   "private": true,
   "packageManager": "pnpm@10.30.3",
-  "description": "Escrow protection for autonomous agent payments. PayPal for AI agents.",
+  "description": "Session escrow, on-chain spending rules and ERC-8004 reputation for AI agents paying over x402 on Avalanche.",
   "scripts": {
     "build": "turbo build",
     "test": "turbo test",
